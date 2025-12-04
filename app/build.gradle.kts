@@ -92,7 +92,11 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-scalars:2.9.0")
     debugImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
-
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.navigation:navigation-compose:2.7.0")
+    implementation("com.google.maps.android:maps-compose:2.12.0")
+    implementation("com.google.android.gms:play-services-maps:19.2.0")
+    implementation("androidx.compose.material:material-icons-extended:1.5.0")
     // --- Paging & Arrow (explicit artifacts to avoid alias confusion) ---
     implementation("androidx.paging:paging-runtime:3.2.0")            // runtime
     implementation("androidx.paging:paging-compose:1.0.0-alpha20")   // paging-compose extension

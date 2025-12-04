@@ -30,6 +30,7 @@ object ArrowParser {
                     val platformVec = root.getVector("platform_number")
                     val timeQcVec = root.getVector("time_qc")
 
+                    // inside ArrowParser.parseStream(...) — replace the record creation block with this:
                     fun getLong(v: FieldVector?) = v?.getObject(r)?.let {
                         when (it) {
                             is Number -> it.toLong()
@@ -58,10 +59,12 @@ object ArrowParser {
                         temp = getDouble(tempVec),
                         psal = getDouble(psalVec),
                         pres = getDouble(presVec),
-                        cycleNumber = getDouble(cycleVec) as Int?,
-                        platformNumber = getLong(platformVec) as Int?,
+                        // use getInt/getLong appropriately for integer fields
+                        cycleNumber = getInt(cycleVec),
+                        platformNumber = getInt(platformVec) ?: getLong(platformVec)?.toInt(),
                         timeQc = getInt(timeQcVec)
                     )
+
                     emit(record)
                 }
             }

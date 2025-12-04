@@ -1,7 +1,7 @@
-// app/src/main/java/com/example/argooceanexplorer/ui/ArgoLandingScreen.kt
 package com.example.argooceanexplorer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,9 +13,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.NavController
 
 @Composable
-fun ArgoLandingScreen() {
+fun ArgoLandingScreen(navController: NavController?) {
     val gradient = Brush.linearGradient(
         colors = listOf(
             Color(0xFF071726),
@@ -55,10 +56,13 @@ fun ArgoLandingScreen() {
                 modifier = Modifier.padding(top = 6.dp, bottom = 40.dp)
             )
 
-            // Placeholder card examples
-            FeatureCard(title = "Interactive Maps", desc = "Explore mock data from the server.")
+            FeatureCard(title = "Interactive Maps", desc = "Explore mock data from the server.") {
+                navController?.navigate(Routes.MAPS)
+            }
             Spacer(modifier = Modifier.height(16.dp))
-            FeatureCard(title = "Data Analytics", desc = "Paging list & charts will appear in Phase 2.")
+            FeatureCard(title = "Data Analytics", desc = "Paging list & charts will appear in Phase 2.") {
+                navController?.navigate(Routes.ANALYTICS)
+            }
         }
 
         Text(
@@ -73,7 +77,7 @@ fun ArgoLandingScreen() {
 }
 
 @Composable
-fun FeatureCard(title: String, desc: String) {
+fun FeatureCard(title: String, desc: String, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = Color(0x22FFFFFF),
@@ -81,6 +85,7 @@ fun FeatureCard(title: String, desc: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
+            .clickable { onClick() }
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
