@@ -1,0 +1,23 @@
+package com.example.argooceanexplorer.data.network
+
+import okhttp3.ResponseBody
+import retrofit2.Response
+import retrofit2.http.GET
+import retrofit2.http.Query
+import retrofit2.http.Streaming
+
+interface ArgoApi {
+    @GET("arrow_stream")
+    @Streaming
+    suspend fun streamArgo(
+        @Query("min_long") minLong: Double? = null,
+        @Query("max_long") maxLong: Double? = null,
+        @Query("min_lat") minLat: Double? = null,
+        @Query("max_lat") maxLat: Double? = null,
+        @Query("min_depth") minDepth: Double? = null,
+        @Query("max_depth") maxDepth: Double? = null,
+        @Query("start_date") startDate: String? = null,
+        @Query("end_date") endDate: String? = null,
+        @Query("columns") columns: String? = null
+    ): Response<ResponseBody>
+}

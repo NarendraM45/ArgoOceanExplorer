@@ -21,6 +21,7 @@ mockwebserver = "5.3.2"
 navigationCompose = "2.7.0"
 okhttp = "4.11.0"
 pagingCompose = "1.0.0-alpha20"
+pagingComposeVersion = "3.3.6"
 pagingRuntime = "3.2.0"
 playServicesMaps = "19.2.0"
 retrofit = "3.0.0"
@@ -36,6 +37,7 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 
 # --- Compose & UI ---
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-paging-compose-v336 = { module = "androidx.paging:paging-compose", version.ref = "pagingComposeVersion" }
 androidx-ui = { module = "androidx.compose.ui:ui", version.ref = "ui" }
 androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "uiTooling" }
 androidx-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview", version.ref = "uiToolingPreview" }
