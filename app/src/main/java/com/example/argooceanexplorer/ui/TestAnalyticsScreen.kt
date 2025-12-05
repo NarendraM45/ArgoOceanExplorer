@@ -16,39 +16,23 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import com.example.argooceanexplorer.data.model.ArgoRecord
 
+import com.example.argooceanexplorer.data.repo.ArgoRepository
+import com.example.argooceanexplorer.ui.components.GradientBackground
+
 @Composable
-fun TestAnalyticsScreen(navController: NavController?) {
-    val scope = rememberCoroutineScope()
-    var streamFlow by remember { mutableStateOf<Flow<PagingData<ArgoRecord>>>(flowOf(PagingData.empty<ArgoRecord>())) }
+fun TestAnalyticsScreen(navController: NavController?, repository: ArgoRepository) {
+    // Automatically start fetching data when entering the screen
+    val streamFlow = remember { repository.streamArgoPaged() }
 
-    Surface(modifier = Modifier.fillMaxSize()) {
+    GradientBackground {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
-                    scope.launch {
-                        // create 50 dummy records with types matching typical model (Long, Double, Int)
-                        val sample = (1..50).map { i ->
-                            ArgoRecord(
-                                timeUs = i.toLong(),                      // Long?
-                                latitude = 12.0 + i / 100.0,             // Double?
-                                longitude = 77.0 + i / 100.0,            // Double?
-                                temp = 5.0 + (i % 10),                   // Double?
-                                psal = 35.0 + (i % 5),                   // Double?
-                                pres = 1000.0 + i,                       // Double?
-                                cycleNumber = 1,                         // Int
-                                platformNumber = 1,                      // Int
-                                timeQc = 0                               // Int
-                            )
-                        }
-                        streamFlow = flowOf(PagingData.from(sample))
-                    }
-                }) { Text("Load sample 50 rows") }
-
-                Button(onClick = { streamFlow = flowOf(PagingData.empty()) }) { Text("Clear") }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
+            Text(
+                text = "Argo Float Data",
+                style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
+                color = androidx.compose.ui.graphics.Color.White,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            
             ArgoListScreen(streamFlow)
         }
     }

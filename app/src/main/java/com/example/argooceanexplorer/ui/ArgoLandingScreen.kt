@@ -15,64 +15,57 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 
+import com.example.argooceanexplorer.ui.components.GradientBackground
+
 @Composable
 fun ArgoLandingScreen(navController: NavController?) {
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            Color(0xFF071726),
-            Color(0xFF020B16),
-            Color(0xFF0A1220),
-            Color(0xFF1B0A13)
-        )
-    )
+    GradientBackground {
+        // CHANGE THIS to Box
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                // The main content goes inside a Column/Box within the root Box
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top
+            ) {
+                Spacer(modifier = Modifier.height(70.dp))
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(gradient)
-            .padding(horizontal = 16.dp)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Top
-        ) {
-            Spacer(modifier = Modifier.height(70.dp))
+                Text(text = "🌊", fontSize = 46.sp)
 
-            Text(text = "🌊", fontSize = 46.sp)
+                Text(
+                    text = "Argo Ocean Explorer",
+                    color = Color.White,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
 
-            Text(
-                text = "Argo Ocean Explorer",
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 16.dp)
-            )
+                Text(
+                    text = "Dive into Ocean Intelligence",
+                    color = Color(0xFFB0BEC5),
+                    fontSize = 16.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 40.dp)
+                )
 
-            Text(
-                text = "Dive into Ocean Intelligence",
-                color = Color(0xFFB0BEC5),
-                fontSize = 16.sp,
-                modifier = Modifier.padding(top = 6.dp, bottom = 40.dp)
-            )
-
-            FeatureCard(title = "Interactive Maps", desc = "Explore mock data from the server.") {
-                navController?.navigate(Routes.MAPS)
+                FeatureCard(title = "Interactive Maps", desc = "Explore mock data from the server.") {
+                    navController?.navigate(Routes.MAPS)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                FeatureCard(title = "Data Analytics", desc = "Real data stream from Argo floats.") {
+                    navController?.navigate(Routes.ANALYTICS)
+                }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            FeatureCard(title = "Data Analytics", desc = "Paging list & charts will appear in Phase 2.") {
-                navController?.navigate(Routes.ANALYTICS)
-            }
+
+            // This Text is a direct child of the Box, so 'align' works here.
+            Text(
+                text = "Demo build · Phase 2",
+                color = Color.Gray,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart) // 'align' is now valid
+                    .padding(16.dp)
+            )
         }
-
-        Text(
-            text = "Demo build · Phase 2",
-            color = Color.Gray,
-            fontSize = 12.sp,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(16.dp)
-        )
     }
 }
 

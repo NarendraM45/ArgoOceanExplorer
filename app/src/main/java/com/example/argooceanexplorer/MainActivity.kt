@@ -29,23 +29,16 @@ class MainActivity : ComponentActivity() {
 
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-        if (isDebuggable) {
-            debugServer = DebugMockServer(applicationContext)
-            lifecycleScope.launch(Dispatchers.IO) {
-                try {
-                    debugServer?.start { baseUrl ->
-                        lifecycleScope.launch { android.util.Log.i("DebugMock", "Mock server started at $baseUrl") }
-                    }
-                } catch (t: Throwable) {
-                    android.util.Log.w("DebugMock", "Failed to start mock server", t)
-                }
-            }
-        }
+        // Mock Server disabled in favor of real backend
+        // if (isDebuggable) { ... }
+
+        val repository = com.example.argooceanexplorer.data.repo.ArgoRepository(
+            com.example.argooceanexplorer.data.network.RetrofitClient.api
+        )
 
         setContent {
-            // Use the AppTheme you already have in the project
             AppTheme {
-                AppNavHost()
+                AppNavHost(repository)
             }
         }
     }

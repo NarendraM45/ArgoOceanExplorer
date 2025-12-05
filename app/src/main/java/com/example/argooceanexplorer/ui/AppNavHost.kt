@@ -1,5 +1,6 @@
 package com.example.argooceanexplorer.ui
 
+import com.example.argooceanexplorer.data.repo.ArgoRepository
 import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -11,8 +12,9 @@ object Routes {
     const val ANALYTICS = "analytics"
 }
 
+
 @Composable
-fun AppNavHost() {
+fun AppNavHost(repository: ArgoRepository) {
     val navController = rememberNavController()
 
     NavHost(navController = navController, startDestination = Routes.LANDING) {
@@ -24,7 +26,7 @@ fun AppNavHost() {
             MapsScreen(navController)
         }
         composable(Routes.ANALYTICS) {
-            TestAnalyticsScreen(navController)
+            TestAnalyticsScreen(navController, repository)
         }
     }
 }

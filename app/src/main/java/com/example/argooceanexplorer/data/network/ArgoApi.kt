@@ -7,7 +7,7 @@ import retrofit2.http.Query
 import retrofit2.http.Streaming
 
 interface ArgoApi {
-    @GET("arrow_stream")
+    @GET("argo-data-stream")
     @Streaming
     suspend fun streamArgo(
         @Query("min_long") minLong: Double? = null,
