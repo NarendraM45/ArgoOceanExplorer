@@ -23,7 +23,7 @@ fun AppNavHost(repository: ArgoRepository, chatRepository: ChatRepository) {
             ArgoLandingScreen(navController)
         }
         composable(Routes.MAPS) {
-            MapsScreen(navController)
+            MapsScreen(navController, repository)
         }
         composable(Routes.ANALYTICS) {
             TestAnalyticsScreen(navController, repository)

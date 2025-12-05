@@ -18,7 +18,9 @@ interface ArgoApi {
         @Query("max_depth") maxDepth: Double? = null,
         @Query("start_date") startDate: String? = null,
         @Query("end_date") endDate: String? = null,
-        @Query("columns") columns: String? = null
+        @Query("columns") columns: String? = null,
+        @Query("region") region: String? = null,
+        @Query("month") month: String? = null
     ): Response<ResponseBody>
     @GET("chatbot")
     suspend fun chatbot(
