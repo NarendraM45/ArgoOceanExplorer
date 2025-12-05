@@ -8,22 +8,18 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
-
 import com.example.argooceanexplorer.ui.components.GradientBackground
 
 @Composable
 fun ArgoLandingScreen(navController: NavController?) {
     GradientBackground {
-        // CHANGE THIS to Box
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                // The main content goes inside a Column/Box within the root Box
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Top
@@ -54,15 +50,18 @@ fun ArgoLandingScreen(navController: NavController?) {
                 FeatureCard(title = "Data Analytics", desc = "Real data stream from Argo floats.") {
                     navController?.navigate(Routes.ANALYTICS)
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+                FeatureCard(title = "AI-Powered Chat", desc = "Ask questions to the ocean intelligence.") {
+                    navController?.navigate(Routes.CHAT)
+                }
             }
 
-            // This Text is a direct child of the Box, so 'align' works here.
             Text(
                 text = "Demo build · Phase 2",
                 color = Color.Gray,
                 fontSize = 12.sp,
                 modifier = Modifier
-                    .align(Alignment.BottomStart) // 'align' is now valid
+                    .align(Alignment.BottomStart)
                     .padding(16.dp)
             )
         }

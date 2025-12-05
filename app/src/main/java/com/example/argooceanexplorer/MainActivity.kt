@@ -35,10 +35,13 @@ class MainActivity : ComponentActivity() {
         val repository = com.example.argooceanexplorer.data.repo.ArgoRepository(
             com.example.argooceanexplorer.data.network.RetrofitClient.api
         )
+        val chatRepository = com.example.argooceanexplorer.data.repo.ChatRepository(
+            com.example.argooceanexplorer.data.network.RetrofitClient.api
+        )
 
         setContent {
             AppTheme {
-                AppNavHost(repository)
+                AppNavHost(repository, chatRepository)
             }
         }
     }

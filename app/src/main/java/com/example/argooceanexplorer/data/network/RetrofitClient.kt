@@ -24,6 +24,7 @@ object RetrofitClient {
         .baseUrl(BASE_URL)
         .client(okHttpClient)
         .addConverterFactory(ScalarsConverterFactory.create())
+        .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
         .build()
 
     val api: ArgoApi = retrofit.create(ArgoApi::class.java)

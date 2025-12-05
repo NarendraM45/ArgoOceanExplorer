@@ -1,4 +1,4 @@
-package com.example.argooceanexplorer.ui.ui
+package com.example.argooceanexplorer.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

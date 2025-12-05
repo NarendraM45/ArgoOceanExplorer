@@ -1,4 +1,4 @@
-package com.example.argooceanexplorer.ui.ui
+package com.example.argooceanexplorer.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

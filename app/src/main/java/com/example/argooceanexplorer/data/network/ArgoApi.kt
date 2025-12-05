@@ -20,4 +20,9 @@ interface ArgoApi {
         @Query("end_date") endDate: String? = null,
         @Query("columns") columns: String? = null
     ): Response<ResponseBody>
+    @GET("chatbot")
+    suspend fun chatbot(
+        @Query("query") query: String,
+        @Query("session_id") sessionId: String? = null
+    ): Response<com.example.argooceanexplorer.data.model.ChatbotResponseDto>
 }

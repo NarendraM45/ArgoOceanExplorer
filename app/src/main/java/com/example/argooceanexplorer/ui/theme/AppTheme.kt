@@ -5,19 +5,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF0EA5A3),
-    onPrimary = Color.White,
-    secondary = Color(0xFF64748B),
-    background = Color(0xFF071020),
-    surface = Color(0x0F0F1720),
-    onSurface = Color(0xFFE6EEF2)
+    primary = OceanTextPrimary,
+    onPrimary = OceanBlack,
+    secondary = OceanTextSecondary,
+    background = OceanDark,
+    surface = OceanBlack,
+    onSurface = OceanTextPrimary,
+    onBackground = OceanTextPrimary
 )
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = DarkColorScheme,
-        typography = Typography(),
+        typography = Typography,
         shapes = Shapes(),
         content = content
     )
