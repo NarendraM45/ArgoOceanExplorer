@@ -10,11 +10,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.argooceanexplorer.ui.theme.NeonCyan
 import com.example.argooceanexplorer.ui.theme.OceanBlack
 import com.example.argooceanexplorer.ui.theme.OceanTextPrimary
+import com.example.argooceanexplorer.ui.theme.OceanTextSecondary
 
+/**
+ * FloatingFilterPanel matching website style
+ * Website: Semi-transparent dark gray bar with Region and Month dropdowns
+ * Positioned at top-middle, similar to website screenshot
+ */
 @Composable
 fun FloatingFilterPanel(
     selectedRegion: String,
@@ -32,16 +40,22 @@ fun FloatingFilterPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            FilterPill(
+            FilterDropdown(
                 label = "Region",
                 value = selectedRegion,
                 options = regionOptions,
                 onSelect = onRegionSelect
             )
             
-            VerticalDivider(modifier = Modifier.height(24.dp))
+            // Vertical divider - thin white line
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(24.dp)
+                    .background(OceanTextPrimary.copy(alpha = 0.3f))
+            )
             
-            FilterPill(
+            FilterDropdown(
                 label = "Month",
                 value = selectedMonth,
                 options = monthOptions,
@@ -51,8 +65,12 @@ fun FloatingFilterPanel(
     }
 }
 
+/**
+ * FilterDropdown matching website dropdown style
+ * Website: Label above, value in cyan/blue-green text, dropdown arrow
+ */
 @Composable
-private fun FilterPill(
+private fun FilterDropdown(
     label: String,
     value: String,
     options: List<String>,
@@ -61,42 +79,58 @@ private fun FilterPill(
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        Row(
-            modifier = Modifier.clickable { expanded = true },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier.clickable { expanded = true }
         ) {
-            Column {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
+            // Label above (smaller, secondary color)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = OceanTextSecondary,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            
+            // Value row with dropdown arrow
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = NeonCyan // Highlight active selection
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NeonCyan // Cyan/blue-green text like website
+                )
+                Icon(
+                    imageVector = Icons.Default.ArrowDropDown,
+                    contentDescription = "Dropdown",
+                    tint = NeonCyan,
+                    modifier = Modifier.size(16.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = null,
-                tint = OceanTextPrimary
-            )
         }
 
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier.background(OceanBlack)
+            modifier = Modifier
+                .background(OceanBlack)
+                .clip(RoundedCornerShape(8.dp))
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(text = option, color = OceanTextPrimary) },
+                    text = { 
+                        Text(
+                            text = option, 
+                            color = if (option == value) NeonCyan else OceanTextPrimary
+                        ) 
+                    },
                     onClick = {
                         onSelect(option)
                         expanded = false
-                    }
+                    },
+                    modifier = Modifier.background(
+                        if (option == value) NeonCyan.copy(alpha = 0.1f) else Color.Transparent
+                    )
                 )
             }
         }

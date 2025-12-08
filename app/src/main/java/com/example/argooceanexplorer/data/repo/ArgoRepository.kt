@@ -118,25 +118,26 @@ class ArgoRepository(private val api: ArgoApi) {
         val list = mutableListOf<ArgoRecord>()
         // Generate diverse points across the oceans
         // Atlantic
-        list.add(ArgoRecord(latitude = 25.0, longitude = -40.0, temp = 24.5, psal = 35.0, pres = 10.0))
-        list.add(ArgoRecord(latitude = 30.0, longitude = -35.0, temp = 23.0, psal = 35.2, pres = 12.0))
-        list.add(ArgoRecord(latitude = 10.0, longitude = -25.0, temp = 27.0, psal = 34.8, pres = 5.0))
+        list.add(ArgoRecord(platformNumber = 1902341, latitude = 25.0, longitude = -40.0, temp = 24.5, psal = 35.0, pres = 10.0))
+        list.add(ArgoRecord(platformNumber = 1902342, latitude = 30.0, longitude = -35.0, temp = 23.0, psal = 35.2, pres = 12.0))
+        list.add(ArgoRecord(platformNumber = 1902343, latitude = 10.0, longitude = -25.0, temp = 27.0, psal = 34.8, pres = 5.0))
         
         // Pacific
-        list.add(ArgoRecord(latitude = 20.0, longitude = -150.0, temp = 25.0, psal = 34.5, pres = 8.0))
-        list.add(ArgoRecord(latitude = 0.0, longitude = -140.0, temp = 28.0, psal = 34.2, pres = 2.0))
-        list.add(ArgoRecord(latitude = -10.0, longitude = -130.0, temp = 26.5, psal = 35.1, pres = 15.0))
+        list.add(ArgoRecord(platformNumber = 5905101, latitude = 20.0, longitude = -150.0, temp = 25.0, psal = 34.5, pres = 8.0))
+        list.add(ArgoRecord(platformNumber = 5905102, latitude = 0.0, longitude = -140.0, temp = 28.0, psal = 34.2, pres = 2.0))
+        list.add(ArgoRecord(platformNumber = 5905103, latitude = -10.0, longitude = -130.0, temp = 26.5, psal = 35.1, pres = 15.0))
 
         // Indian
-        list.add(ArgoRecord(latitude = -20.0, longitude = 70.0, temp = 22.0, psal = 35.5, pres = 20.0))
-        list.add(ArgoRecord(latitude = -10.0, longitude = 80.0, temp = 26.0, psal = 34.0, pres = 10.0))
+        list.add(ArgoRecord(platformNumber = 2901555, latitude = -20.0, longitude = 70.0, temp = 22.0, psal = 35.5, pres = 20.0))
+        list.add(ArgoRecord(platformNumber = 2901556, latitude = -10.0, longitude = 80.0, temp = 26.0, psal = 34.0, pres = 10.0))
         
         // Generate random fillers
         for (i in 0 until 50) {
              val lat = (Math.random() * 160) - 80 
              val lon = (Math.random() * 360) - 180
              val temp = 10.0 + Math.random() * 20.0
-             list.add(ArgoRecord(latitude = lat, longitude = lon, temp = temp, psal = 35.0, pres = 10.0))
+             val id = 1000000 + (Math.random() * 8999999).toInt()
+             list.add(ArgoRecord(platformNumber = id, latitude = lat, longitude = lon, temp = temp, psal = 35.0, pres = 10.0))
         }
         android.util.Log.d("ArgoRepository", "Generated ${list.size} dummy records")
         return list
