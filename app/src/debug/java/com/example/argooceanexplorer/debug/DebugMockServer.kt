@@ -4,10 +4,11 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import mockwebserver3.MockResponse
-import mockwebserver3.MockWebServer
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import java.nio.charset.StandardCharsets
 import java.io.Closeable
+import okio.Buffer // Import Buffer for safe body handling
 
 class DebugMockServer(private val ctx: Context) : Closeable {
     private var server: MockWebServer? = null
@@ -18,13 +19,20 @@ class DebugMockServer(private val ctx: Context) : Closeable {
                 server = MockWebServer().apply { start() }
 
                 val sampleBody = try {
-                    ctx.assets.open("sample_stream.ipc").use { it.readBytes().toString(StandardCharsets.UTF_8) }
+                    ctx.assets.open("sample_stream.ipc").use {
+                        it.readBytes() // Keep as raw bytes
+                    }
                 } catch (t: Throwable) {
-                    "{\"note\":\"no sample_stream.ipc in assets\"}"
+                    "{\"note\":\"no sample_stream.ipc in assets\"}".toByteArray(StandardCharsets.UTF_8)
                 }
 
-                // enqueue modern-style
-                server?.enqueue(MockResponse(code = 200, body = sampleBody))
+                // FIX: Use builder methods (.setResponseCode, .setBody) instead of constructor params
+                val response = MockResponse()
+                    .setResponseCode(200)
+                    .setBody(Buffer().write(sampleBody))
+                    .addHeader("Content-Type", "application/vnd.apache.arrow.stream")
+
+                server?.enqueue(response)
 
                 onStarted(server?.url("/")?.toString() ?: "http://localhost/")
             } catch (e: Exception) {
@@ -35,7 +43,7 @@ class DebugMockServer(private val ctx: Context) : Closeable {
 
     override fun close() {
         try {
-            server?.close()
+            server?.shutdown() // Shutdown is preferred over close() for MockWebServer
         } catch (e: Exception) {
             e.printStackTrace()
         } finally {

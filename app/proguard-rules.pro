@@ -24,4 +24,5 @@
 
 -keep class org.apache.arrow.memory.** { *; }
 -keep class org.apache.arrow.memory.netty.** { *; }
+-keep class org.apache.arrow.memory.unsafe.** { *; }
 -keep interface org.apache.arrow.memory.AllocationManager { *; }

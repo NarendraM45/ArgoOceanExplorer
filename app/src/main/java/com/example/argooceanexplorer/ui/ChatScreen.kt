@@ -26,9 +26,10 @@ import com.example.argooceanexplorer.data.model.ChatRole
 import com.example.argooceanexplorer.data.repo.ChatRepository
 import com.example.argooceanexplorer.ui.chat.ChatViewModel
 import com.example.argooceanexplorer.ui.chat.ChatViewModelFactory
-import com.example.argooceanexplorer.ui.components.GradientBackground
+import com.example.argooceanexplorer.ui.components.GlassCard
+import com.example.argooceanexplorer.ui.theme.GlassSurface
+import com.example.argooceanexplorer.ui.theme.NeonCyan
 import com.example.argooceanexplorer.ui.theme.OceanBlack
-import com.example.argooceanexplorer.ui.theme.OceanDark
 import com.example.argooceanexplorer.ui.theme.OceanTextPrimary
 import com.example.argooceanexplorer.ui.theme.OceanTextSecondary
 
@@ -49,7 +50,11 @@ fun ChatScreen(navController: NavController, repository: ChatRepository) {
         }
     }
 
-    GradientBackground {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(OceanBlack)
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Header
             Column(modifier = Modifier.padding(16.dp)) {
@@ -126,14 +131,13 @@ fun SuggestedQuestionsRow(onQuestionClick: (String) -> Unit) {
         modifier = Modifier.padding(bottom = 8.dp)
     ) {
         items(suggestions) { question ->
-            Surface(
-                onClick = { onQuestionClick(question) },
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0x33FFFFFF), // Semi-transparent white
-                modifier = Modifier.height(40.dp)
+            GlassCard(
+                modifier = Modifier
+                    .height(50.dp)
+                    .clickable { onQuestionClick(question) }
             ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
-                    Text(text = question, color = OceanTextPrimary, fontSize = 13.sp)
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(text = question, color = OceanTextPrimary, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -144,8 +148,8 @@ fun SuggestedQuestionsRow(onQuestionClick: (String) -> Unit) {
 fun MessageBubble(message: ChatMessage) {
     val isUser = message.role == ChatRole.USER
     val alignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart
-    val backgroundColor = if (isUser) MaterialTheme.colorScheme.primary else Color(0xFF1E2A38) // User accent, Assistant dark grey
-    val textColor = if (isUser) MaterialTheme.colorScheme.onPrimary else OceanTextPrimary
+    val backgroundColor = if (isUser) NeonCyan.copy(alpha = 0.2f) else GlassSurface
+    val textColor = OceanTextPrimary
     val shape = if (isUser) RoundedCornerShape(16.dp, 16.dp, 2.dp, 16.dp) else RoundedCornerShape(16.dp, 16.dp, 16.dp, 2.dp)
 
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -204,16 +208,12 @@ fun MessageInputBar(isLoading: Boolean, onSend: (String) -> Unit) {
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(24.dp),
                 singleLine = true,
-                // Use OutlinedTextFieldDefaults.colors
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = Color.Gray,
-
-                    // 'containerColor' is split into focused/unfocused in the new API
-                    focusedContainerColor = OceanDark,
-                    unfocusedContainerColor = OceanDark,
-
-                    cursorColor = OceanTextPrimary,
+                    focusedBorderColor = NeonCyan,
+                    unfocusedBorderColor = GlassSurface,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    cursorColor = NeonCyan,
                     focusedTextColor = OceanTextPrimary,
                     unfocusedTextColor = OceanTextPrimary
                 )
@@ -227,15 +227,15 @@ fun MessageInputBar(isLoading: Boolean, onSend: (String) -> Unit) {
                         text = ""
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = NeonCyan,
+                contentColor = OceanBlack,
                 shape = CircleShape,
                 modifier = Modifier.size(50.dp)
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = OceanBlack,
                         strokeWidth = 2.dp
                     )
                 } else {

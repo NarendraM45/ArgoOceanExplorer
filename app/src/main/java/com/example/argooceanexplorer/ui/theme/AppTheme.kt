@@ -5,13 +5,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val DarkColorScheme = darkColorScheme(
-    primary = OceanTextPrimary,
+    primary = NeonCyan,          // Active elements/Accents
     onPrimary = OceanBlack,
+    primaryContainer = OceanSurface,
+    onPrimaryContainer = OceanTextPrimary,
     secondary = OceanTextSecondary,
-    background = OceanDark,
-    surface = OceanBlack,
+    onSecondary = OceanBlack,
+    tertiary = SignalGreen,      // Success/Status
+    background = OceanBlack,     // Main Dark BG
+    onBackground = OceanTextPrimary,
+    surface = OceanSurface,      // Cards/Sidebar
     onSurface = OceanTextPrimary,
-    onBackground = OceanTextPrimary
+    surfaceVariant = GlassSurface, // For Neumorphic overlays
+    onSurfaceVariant = OceanTextPrimary,
+    error = SignalRed
 )
 
 @Composable

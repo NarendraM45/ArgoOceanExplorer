@@ -76,9 +76,13 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
 
             } catch (e: Exception) {
                 e.printStackTrace()
-                android.util.Log.e("MapsViewModel", "Error loading data", e)
-                // Keep previous markers on error
-                _errorMessage.value = "Failed to load map data: ${e.localizedMessage ?: "Unknown error"}"
+                android.util.Log.e("MapsViewModel", "Error loading data, falling back to dummy data", e)
+                
+                // Fallback to Dummy Data for verification/demo
+                val dummyRecords = com.example.argooceanexplorer.data.model.DummyData.generateArgoRecords(50)
+                _markers.value = dummyRecords
+                
+                _errorMessage.value = "Network error: ${e.localizedMessage}. Showing demo data."
             } finally {
                 _isLoading.value = false
             }
