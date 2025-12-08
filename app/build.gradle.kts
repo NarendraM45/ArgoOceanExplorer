@@ -81,10 +81,6 @@ dependencies {
     // --- Navigation ---
     implementation(libs.androidx.navigation.compose)
 
-    // --- Google Maps ---
-    implementation(libs.maps.compose)
-    implementation(libs.play.services.maps)
-
     // --- Networking ---
     implementation(libs.retrofit)
     implementation(libs.okhttp)
@@ -94,11 +90,12 @@ dependencies {
     implementation("com.google.code.gson:gson:2.10.1")
     debugImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.navigation:navigation-compose:2.7.0")
-    implementation("com.google.maps.android:maps-compose:2.12.0")
-    implementation("com.google.android.gms:play-services-maps:19.2.0")
     implementation("androidx.compose.material:material-icons-extended:1.5.0")
+    implementation("androidx.navigation:navigation-compose:2.7.0")
+
+    // --- OSMDroid ---
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
+
     // --- Paging & Arrow (explicit artifacts to avoid alias confusion) ---
     implementation("androidx.paging:paging-runtime:3.2.0")            // runtime
     implementation("androidx.paging:paging-compose:1.0.0-alpha20")   // paging-compose extension

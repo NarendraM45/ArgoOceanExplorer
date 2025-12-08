@@ -2,8 +2,6 @@ package com.example.argooceanexplorer
 
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
-// add imports at top
-import com.google.android.gms.maps.MapsInitializer
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,12 +18,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // initialize maps SDK so CameraUpdateFactory is safe to call later
-        try {
-            MapsInitializer.initialize(applicationContext)
-        } catch (t: Throwable) {
-            android.util.Log.w("MainActivity", "MapsInitializer failed", t)
-        }
+        
+        // Google Maps SDK removed. OSMDroid does not strictly require manual initialization here
+        // (Configuration load is handled in MapsScreen or App)
 
         val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 

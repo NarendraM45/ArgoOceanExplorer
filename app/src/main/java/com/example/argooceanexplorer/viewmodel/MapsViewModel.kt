@@ -3,8 +3,8 @@ package com.example.argooceanexplorer.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.argooceanexplorer.data.model.ArgoRecord
 import com.example.argooceanexplorer.data.repo.ArgoRepository
-import com.google.android.gms.maps.model.LatLng
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,8 +12,8 @@ import kotlinx.coroutines.launch
 
 class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
 
-    private val _markers = MutableStateFlow<List<LatLng>>(emptyList())
-    val markers: StateFlow<List<LatLng>> = _markers.asStateFlow()
+    private val _markers = MutableStateFlow<List<ArgoRecord>>(emptyList())
+    val markers: StateFlow<List<ArgoRecord>> = _markers.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -34,6 +34,9 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
         "July", "August", "September", "October", "November", "December"
     )
 
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     init {
         loadData()
     }
@@ -47,9 +50,6 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
         _selectedMonth.value = month
         loadData()
     }
-
-    private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
     fun clearError() {
         _errorMessage.value = null
@@ -66,15 +66,10 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
 
                 val records = repository.getMapData(region = regionParam, month = monthParam)
                 
-                // Map ArgoRecord to LatLng. Filter out invalid lat/lon
-                val newMarkers = records.mapNotNull { record ->
-                    if (record.latitude != null && record.longitude != null) {
-                        LatLng(record.latitude, record.longitude)
-                    } else {
-                        null
-                    }
-                }
-                _markers.value = newMarkers
+                // Directly use ArgoRecord. Filter out those without basic location data if strictly needed,
+                // but Map can just ignore nulls. 
+                _markers.value = records.filter { it.latitude != null && it.longitude != null }
+
             } catch (e: Exception) {
                 e.printStackTrace()
                 _errorMessage.value = "Failed to load map data: ${e.localizedMessage ?: "Unknown error"}"

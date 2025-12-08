@@ -1,5 +1,6 @@
 package com.example.argooceanexplorer.ui
 
+import android.preference.PreferenceManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -12,9 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.argooceanexplorer.data.repo.ArgoRepository
@@ -24,11 +25,12 @@ import com.example.argooceanexplorer.ui.theme.OceanTextPrimary
 import com.example.argooceanexplorer.ui.theme.OceanTextSecondary
 import com.example.argooceanexplorer.viewmodel.MapsViewModel
 import com.example.argooceanexplorer.viewmodel.MapsViewModelFactory
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.maps.android.compose.*
 import kotlinx.coroutines.launch
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 
 @Composable
 fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
@@ -46,6 +48,15 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
 
     val errorMessage by viewModel.errorMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    // Initialize OSMDroid Configuration
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        Configuration.getInstance().load(context, PreferenceManager.getDefaultSharedPreferences(context))
+        // Optional: Set user agent value to avoid server bans
+        Configuration.getInstance().userAgentValue = context.packageName
+    }
 
     LaunchedEffect(errorMessage) {
         errorMessage?.let {
@@ -54,30 +65,50 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
         }
     }
 
+    // Reference to MapView to update overlays
+    var mapView: MapView? by remember { mutableStateOf(null) }
+
+    // Update markers when list changes
+    LaunchedEffect(markers) {
+        mapView?.let { map ->
+            map.overlays.clear()
+            markers.forEach { record ->
+                if (record.latitude != null && record.longitude != null) {
+                    val marker = Marker(map)
+                    val point = GeoPoint(record.latitude, record.longitude)
+                    marker.position = point
+                    marker.title = "Float ${record.platformNumber ?: "Unknown"}" // Assuming platformNumber exists or just generic title
+                    marker.snippet = "Lat: ${record.latitude}, Lon: ${record.longitude}"
+                    marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    map.overlays.add(marker)
+                }
+            }
+            map.invalidate() // Redraw
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
         Surface(modifier = Modifier.fillMaxSize().padding(padding)) {
             Box(modifier = Modifier.fillMaxSize()) {
-                val initial = LatLng(10.0, 65.0) // General overview
-                val cameraPositionState = rememberCameraPositionState {
-                    position = CameraPosition.fromLatLngZoom(initial, 3f)
-                }
-
-                GoogleMap(
+                
+                // OSMDroid MapView wrapped in AndroidView
+                AndroidView(
                     modifier = Modifier.fillMaxSize(),
-                    cameraPositionState = cameraPositionState,
-                    uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false),
-                    properties = MapProperties(isMyLocationEnabled = false)
-                ) {
-                    markers.forEachIndexed { idx, ll ->
-                        Marker(
-                            state = MarkerState(position = ll),
-                            title = "Float #${idx + 1}",
-                            snippet = "Lat ${ll.latitude}, Lon ${ll.longitude}"
-                        )
+                    factory = { ctx ->
+                        MapView(ctx).apply {
+                            setTileSource(TileSourceFactory.MAPNIK)
+                            setMultiTouchControls(true) 
+                            controller.setZoom(5.0)
+                            controller.setCenter(GeoPoint(10.0, 65.0)) // Initial center
+                            mapView = this
+                        }
+                    },
+                    update = { map ->
+                         // Updates are handled via LaunchedEffect above to avoid constant re-adding overlays
                     }
-                }
+                )
                 
                 // Filter Row (Top)
                 Row(
@@ -113,13 +144,16 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                 }
 
                 // Recenter Button
-                val coroutineScope = rememberCoroutineScope()
                 FloatingActionButton(
                     onClick = {
-                        val p = markers.firstOrNull() ?: initial
-                        coroutineScope.launch {
-                            cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(p, 5f))
+                        val firstRecord = markers.firstOrNull { it.latitude != null && it.longitude != null }
+                        val target = if (firstRecord != null) {
+                            GeoPoint(firstRecord.latitude!!, firstRecord.longitude!!)
+                        } else {
+                            GeoPoint(10.0, 65.0)
                         }
+                        mapView?.controller?.animateTo(target)
+                        mapView?.controller?.setZoom(6.0)
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
