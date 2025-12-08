@@ -55,7 +55,7 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
         _errorMessage.value = null
     }
 
-    private fun loadData() {
+    fun loadData() {
         android.util.Log.d("MapsViewModel", "loadData: Region=${_selectedRegion.value}, Month=${_selectedMonth.value}")
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             _isLoading.value = true
