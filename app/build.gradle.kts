@@ -19,11 +19,14 @@ android {
                 "META-INF/NOTICE",
                 "META-INF/NOTICE.txt",
                 "META-INF/*.kotlin_module",
+                "META-INF/io.netty.versions.properties",
                 "arrow-git.properties",
                 "META-INF/arrow-*.properties",
                 "META-INF/DEPENDENCIES",
                 "META-INF/AL2.0",
-                "META-INF/LGPL2.1"
+                "META-INF/LGPL2.1",
+                "module-info.class",
+                "META-INF/services/org.apache.arrow.memory.AllocationManager"
             )
         }
     }
@@ -35,6 +38,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        multiDexEnabled = true
     }
 
     composeOptions {
@@ -101,6 +105,7 @@ dependencies {
     implementation("androidx.paging:paging-compose:1.0.0-alpha20")   // paging-compose extension
     implementation(libs.arrow.vector)
     implementation(libs.arrow.memory)
+    implementation("org.apache.arrow:arrow-memory-netty:11.0.0") // Switching to Netty as Unsafe is failing to load
 
     // --- Third-party libs ---
     implementation(libs.core)          // Vico core

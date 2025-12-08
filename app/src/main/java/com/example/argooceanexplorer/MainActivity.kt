@@ -19,6 +19,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
+        // Explicitly tell Arrow which allocator to use, bypassing ServiceLoader
+        System.setProperty("arrow.memory.allocator", "org.apache.arrow.memory.netty.NettyAllocationManager")
+        
+        // Force load the class to ensure it's in the APK and initialized
+        try {
+            Class.forName("org.apache.arrow.memory.netty.NettyAllocationManager")
+            android.util.Log.d("ArgoAllocator", "NettyAllocationManager found and loaded.")
+        } catch (e: ClassNotFoundException) {
+            android.util.Log.e("ArgoAllocator", "NettyAllocationManager NOT FOUND!", e)
+        }
+        
         // Google Maps SDK removed. OSMDroid does not strictly require manual initialization here
         // (Configuration load is handled in MapsScreen or App)
 

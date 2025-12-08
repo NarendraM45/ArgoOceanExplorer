@@ -8,10 +8,12 @@ import java.util.concurrent.TimeUnit
 
 object RetrofitClient {
     // For Android Emulator, localhost is 10.0.2.2
-    private const val BASE_URL = "http://10.0.2.2:8000/"
+    private const val BASE_URL = "http://192.168.0.9:8000/"
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        // BODY level buffers the entire response in memory, causing OOM with large streams.
+        // Use HEADERS or BASIC for large data endpoints.
+        level = HttpLoggingInterceptor.Level.HEADERS
     }
 
     private val okHttpClient = OkHttpClient.Builder()

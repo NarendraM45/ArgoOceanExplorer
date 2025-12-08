@@ -56,9 +56,13 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
     }
 
     private fun loadData() {
-        viewModelScope.launch {
+        android.util.Log.d("MapsViewModel", "loadData: Region=${_selectedRegion.value}, Month=${_selectedMonth.value}")
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             _isLoading.value = true
+            // Do NOT clear error immediately if you want to persist old error until new success? 
+            // Better to clear it so user sees a fresh attempt state.
             _errorMessage.value = null
+            
             try {
                 // Determine values to send. If "All Months", send null for month.
                 val regionParam = _selectedRegion.value
@@ -66,12 +70,14 @@ class MapsViewModel(private val repository: ArgoRepository) : ViewModel() {
 
                 val records = repository.getMapData(region = regionParam, month = monthParam)
                 
-                // Directly use ArgoRecord. Filter out those without basic location data if strictly needed,
-                // but Map can just ignore nulls. 
-                _markers.value = records.filter { it.latitude != null && it.longitude != null }
+                android.util.Log.d("MapsViewModel", "Success: Received ${records.size} markers")
+                _markers.value = records
+                // _errorMessage.value = null // Already cleared above
 
             } catch (e: Exception) {
                 e.printStackTrace()
+                android.util.Log.e("MapsViewModel", "Error loading data", e)
+                // Keep previous markers on error
                 _errorMessage.value = "Failed to load map data: ${e.localizedMessage ?: "Unknown error"}"
             } finally {
                 _isLoading.value = false

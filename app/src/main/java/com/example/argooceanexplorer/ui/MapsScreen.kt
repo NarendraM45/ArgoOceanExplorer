@@ -163,6 +163,21 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                 ) {
                     Icon(imageVector = Icons.Default.MyLocation, contentDescription = "Center")
                 }
+                
+                // Debug UI: Marker Count
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(16.dp)
+                        .background(OceanBlack.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = "Markers: ${markers.size}",
+                        color = OceanTextPrimary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }
