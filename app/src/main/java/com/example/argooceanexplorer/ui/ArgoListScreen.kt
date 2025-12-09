@@ -105,7 +105,7 @@ fun ArgoRow(rec: ArgoRecord) {
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(text = "Time(us): ${rec.timeUs ?: "—"}")
+            Text(text = "Time: ${rec.time ?: "—"}")
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = "Lat: ${rec.latitude ?: "—"}  Lon: ${rec.longitude ?: "—"}")
             Spacer(modifier = Modifier.height(4.dp))

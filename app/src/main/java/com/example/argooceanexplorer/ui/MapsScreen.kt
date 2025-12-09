@@ -43,6 +43,8 @@ import com.example.argooceanexplorer.ui.theme.OceanBlack
 import com.example.argooceanexplorer.ui.theme.OceanTextPrimary
 import com.example.argooceanexplorer.viewmodel.MapsViewModel
 import com.example.argooceanexplorer.viewmodel.MapsViewModelFactory
+import com.example.argooceanexplorer.ui.util.MarkerIconFactory
+import org.osmdroid.bonuspack.clustering.RadiusMarkerClusterer
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
@@ -68,6 +70,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     // Local UI State
     var selectedRecord by remember { mutableStateOf<ArgoRecord?>(null) }
     var mapView: MapView? by remember { mutableStateOf(null) }
+    var clusterer: RadiusMarkerClusterer? by remember { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // --- FIX 1: Default the panel to FALSE (Closed) so the map starts clean ---
@@ -101,48 +104,43 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     }
 
     // Update markers on map
-    LaunchedEffect(markers) {
-        mapView?.let { map ->
-            map.overlays.clear()
-            val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
-                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                    selectedRecord = null
-                    return true
+    // Update markers on map
+    LaunchedEffect(markers, mapView, clusterer) {
+        val map = mapView ?: return@LaunchedEffect
+        val cluster = clusterer ?: return@LaunchedEffect
+        
+        // Clear previous items in the cluster
+        cluster.items.clear()
+        
+        // Note: We do NOT clear map.overlays here because that would remove the clusterer itself.
+        // The MapEventsOverlay is also persistent now.
+
+        markers.forEach { record ->
+            if (record.latitude != null && record.longitude != null) {
+                val marker = Marker(map)
+                marker.position = GeoPoint(record.latitude, record.longitude)
+                
+                // Use cached icon from Factory (Performance Fix)
+                marker.icon = MarkerIconFactory.getIconForTemp(context, record.temp)
+                
+                marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                marker.title = "Float ${record.platformNumber}"
+
+                marker.setOnMarkerClickListener { _, _ ->
+                    selectedRecord = record
+
+                    // --- FIX 2: Auto-close Filter Panel when selecting a float ---
+                    // This prevents the two panels from overlapping on small screens
+                    isFilterPanelOpen = false
+
+                    true
                 }
-                override fun longPressHelper(p: GeoPoint?): Boolean = false
-            })
-            map.overlays.add(eventsOverlay)
-
-            markers.forEach { record ->
-                if (record.latitude != null && record.longitude != null) {
-                    val marker = Marker(map)
-                    marker.position = GeoPoint(record.latitude, record.longitude)
-                    val t = record.temp
-                    val markerColor = when {
-                        t != null && t > 25 -> "#FF9800".toColorInt()
-                        t != null && t < 5 -> "#FF5252".toColorInt()
-                        else -> "#4CAF50".toColorInt()
-                    }
-
-                    val dotDrawable = createDotMarker(context, markerColor)
-                    marker.icon = dotDrawable
-                    marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                    marker.title = "Float ${record.platformNumber}"
-
-                    marker.setOnMarkerClickListener { _, _ ->
-                        selectedRecord = record
-
-                        // --- FIX 2: Auto-close Filter Panel when selecting a float ---
-                        // This prevents the two panels from overlapping on small screens
-                        isFilterPanelOpen = false
-
-                        true
-                    }
-                    map.overlays.add(marker)
-                }
+                // Add to clusterer instead of direct overlay
+                cluster.add(marker)
             }
-            map.invalidate()
         }
+        cluster.invalidate()
+        map.invalidate()
     }
 
     val regionOptions = remember { listOf("All Regions", "Arabian Sea", "Bay of Bengal", "Indian Ocean", "Atlantic", "Southern", "Other") }
@@ -211,6 +209,25 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                                     return true
                                 }
                             })
+                            
+                            // 1. Add Events Overlay (Persistent)
+                            val eventsOverlay = MapEventsOverlay(object : MapEventsReceiver {
+                                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                                    // Deselect only if not hitting a marker (handled by marker click listener returning true)
+                                    selectedRecord = null
+                                    return true
+                                }
+                                override fun longPressHelper(p: GeoPoint?): Boolean = false
+                            })
+                            overlays.add(eventsOverlay)
+                            
+                            // 2. Add Cluster Overlay (Persistent)
+                            val radiusCluster = RadiusMarkerClusterer(context)
+                            radiusCluster.textPaint.textSize = 40f
+                            // You can customize icon here if needed
+                            overlays.add(radiusCluster)
+                            clusterer = radiusCluster
+
                             mapView = this
                         }
                     }
@@ -414,24 +431,4 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
 
 // --- HELPER FUNCTIONS ---
 
-fun createDotMarker(context: android.content.Context, color: Int): android.graphics.drawable.Drawable {
-    val size = 48 // px
-    val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-    val paint = android.graphics.Paint().apply {
-        this.color = color
-        isAntiAlias = true
-        style = android.graphics.Paint.Style.FILL
-        setShadowLayer(10f, 0f, 0f, color)
-    }
-
-    canvas.drawCircle(size/2f, size/2f, (size/2f) - 6, paint)
-
-    paint.shader = null
-    paint.clearShadowLayer()
-    paint.color = android.graphics.Color.WHITE
-    paint.style = android.graphics.Paint.Style.FILL
-    canvas.drawCircle(size/2f, size/2f, 8f, paint)
-
-    return bitmap.toDrawable(context.resources)
-}
+// function removed

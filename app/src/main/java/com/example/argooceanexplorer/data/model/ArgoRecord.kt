@@ -1,13 +1,15 @@
 package com.example.argooceanexplorer.data.model
 
+import com.google.gson.annotations.SerializedName
+
 data class ArgoRecord(
-    val timeUs: Long? = null,
-    val latitude: Double? = null,
-    val longitude: Double? = null,
-    val temp: Double? = null,
-    val psal: Double? = null,
-    val pres: Double? = null,
-    val cycleNumber: Int? = null,
-    val platformNumber: Int? = null,
-    val timeQc: Int? = null
+    @SerializedName("time") val time: String? = null,
+    @SerializedName("latitude") val latitude: Double? = null,
+    @SerializedName("longitude") val longitude: Double? = null,
+    @SerializedName("temp") val temp: Double? = null,
+    @SerializedName("psal") val psal: Double? = null,
+    @SerializedName("pres") val pres: Double? = null,
+    @SerializedName("cycle_number") val cycleNumber: Int? = null,
+    @SerializedName("platform_number") val platformNumber: Int? = null,
+    @SerializedName("time_qc") val timeQc: Int? = null
 )

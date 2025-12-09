@@ -9,7 +9,7 @@ object DummyData {
                 platformNumber = 5900000 + Random.nextInt(1000, 9999),
                 latitude = Random.nextDouble(-60.0, 60.0),
                 longitude = Random.nextDouble(-180.0, 180.0),
-                timeUs = System.currentTimeMillis() - Random.nextLong(0, 86400000),
+                time = "2025-01-01 12:00:00",
                 temp = Random.nextDouble(0.0, 30.0),
                 psal = Random.nextDouble(32.0, 37.0),
                 pres = Random.nextDouble(0.0, 2000.0)

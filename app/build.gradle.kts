@@ -85,6 +85,7 @@ dependencies {
 
     // --- OSMDroid ---
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+    implementation("com.github.MKergall:osmbonuspack:6.9.0")
 
     // --- Apache Arrow ---
     implementation(libs.arrow.vector)

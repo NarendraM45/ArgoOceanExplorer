@@ -22,6 +22,15 @@ interface ArgoApi {
         @Query("region") region: String? = null,
         @Query("month") month: String? = null
     ): Response<ResponseBody>
+
+    @GET("map_data")
+    suspend fun getMapData(
+        @Query("region") region: String? = null,
+        @Query("month") month: String? = null,
+        @Query("start_date") startDate: String? = null,
+        @Query("end_date") endDate: String? = null
+    ): Response<List<com.example.argooceanexplorer.data.model.ArgoRecord>>
+
     @GET("chatbot")
     suspend fun chatbot(
         @Query("query") query: String,

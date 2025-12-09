@@ -17,17 +17,19 @@ object ArrowParser {
             val root: VectorSchemaRoot = reader.vectorSchemaRoot
             while (reader.loadNextBatch()) {
                 val rowCount = root.rowCount
-                for (r in 0 until rowCount) {
-                    val timeVec = root.getVector("time")
-                    val latVec = root.getVector("latitude")
-                    val lonVec = root.getVector("longitude")
-                    val tempVec = root.getVector("temp")
-                    val psalVec = root.getVector("psal")
-                    val presVec = root.getVector("pres")
-                    val cycleVec = root.getVector("cycle_number")
-                    val platformVec = root.getVector("platform_number")
-                    val timeQcVec = root.getVector("time_qc")
+                
+                // --- OPTIMIZATION: Hoist vector lookups OUT of the loop ---
+                val timeVec = root.getVector("time")
+                val latVec = root.getVector("latitude")
+                val lonVec = root.getVector("longitude")
+                val tempVec = root.getVector("temp")
+                val psalVec = root.getVector("psal")
+                val presVec = root.getVector("pres")
+                val cycleVec = root.getVector("cycle_number")
+                val platformVec = root.getVector("platform_number")
+                val timeQcVec = root.getVector("time_qc")
 
+                for (r in 0 until rowCount) {
                     fun getLong(v: org.apache.arrow.vector.FieldVector?) = v?.getObject(r)?.let {
                         when (it) { is Number -> it.toLong(); else -> null }
                     }
@@ -39,7 +41,11 @@ object ArrowParser {
                     }
 
                     val record = ArgoRecord(
-                        timeUs = getLong(timeVec),
+                        time = getLong(timeVec)?.let { 
+                             // Basic formatting for now - typically Arrow timestamp is micros
+                             val seconds = it / 1000000
+                             java.time.Instant.ofEpochSecond(seconds).toString()
+                        },
                         latitude = getDouble(latVec),
                         longitude = getDouble(lonVec),
                         temp = getDouble(tempVec),

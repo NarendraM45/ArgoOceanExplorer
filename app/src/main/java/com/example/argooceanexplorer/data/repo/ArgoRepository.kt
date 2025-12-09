@@ -8,10 +8,6 @@ import com.example.argooceanexplorer.data.model.ArgoRecord
 import com.example.argooceanexplorer.data.network.ArgoApi
 import com.example.argooceanexplorer.data.paging.ArrowPagingSource
 import kotlinx.coroutines.flow.Flow
-import org.apache.arrow.memory.RootAllocator
-import org.apache.arrow.memory.AllocationManager
-import org.apache.arrow.memory.unsafe.UnsafeAllocationManager
-import java.lang.reflect.Constructor
 
 class ArgoRepository(private val api: ArgoApi) {
 
@@ -49,16 +45,12 @@ class ArgoRepository(private val api: ArgoApi) {
                 }
             }
 
-            val useMockData = false
-
-            if (useMockData) {
-                return@withContext generateDummyData()
-            }
-
+            // Using JSON endpoint now - much more stable than Arrow on Android
             try {
-                val response = api.streamArgo(
-                    region = null,
-                    month = null,
+                // Call the new JSON endpoint
+                val response = api.getMapData(
+                    region = region,
+                    month = month, // Pass if API supports it, or rely on date range
                     startDate = startDate,
                     endDate = endDate
                 )
@@ -68,72 +60,21 @@ class ArgoRepository(private val api: ArgoApi) {
                     return@withContext generateDummyData()
                 }
 
-                val body = response.body() ?: throw java.io.IOException("Empty body")
-                val input = body.byteStream()
-                val validRecords = mutableListOf<ArgoRecord>()
-                var totalParsed = 0
-
-                // --- THE PERMANENT FIX (REFLECTION) ---
-                // We force the creation of the allocator using Unsafe Factory via Reflection.
-                // This bypasses the compiler error AND the auto-discovery crash.
-                val allocator = createSafeAllocator()
-
-                try {
-                    com.example.argooceanexplorer.data.arrow.ArrowParser.parseStream(input, allocator) { rec ->
-                        totalParsed++
-                        if (rec.latitude != null && rec.longitude != null &&
-                            !rec.latitude.isNaN() && !rec.longitude.isNaN() &&
-                            rec.latitude >= -90.0 && rec.latitude <= 90.0 &&
-                            rec.longitude >= -180.0 && rec.longitude <= 180.0
-                        ) {
-                            validRecords.add(rec)
-                            if (validRecords.size >= 10000) {
-                                throw StopParsingException()
-                            }
-                        }
-                    }
-                } catch (e: StopParsingException) {
-                    // Limit reached
-                } catch (e: Throwable) {
-                    Log.e("ArgoRepository", "Arrow Parsing Failed: ${e.message}", e)
-                    return@withContext generateDummyData()
-                } finally {
-                    try { allocator.close() } catch (e: Exception) { e.printStackTrace() }
-                    body.close()
+                val records = response.body() ?: emptyList()
+                Log.d("ArgoRepository", "Success: Received ${records.size} markers via JSON")
+                
+                // Basic filtering validation if needed
+                records.filter { rec ->
+                    rec.latitude != null && rec.longitude != null &&
+                    !rec.latitude.isNaN() && !rec.longitude.isNaN() &&
+                    rec.latitude >= -90.0 && rec.latitude <= 90.0 &&
+                    rec.longitude >= -180.0 && rec.longitude <= 180.0
                 }
 
-                Log.d("ArgoRepository", "Parsed: $totalParsed, Valid: ${validRecords.size}")
-                validRecords
             } catch (e: Exception) {
                 Log.e("ArgoRepository", "General Error: ${e.message}", e)
                 return@withContext generateDummyData()
             }
-        }
-    }
-
-    /**
-     * Manually constructs RootAllocator using UnsafeAllocationManager via Reflection.
-     * This avoids the Kotlin compiler ambiguity error and ensures the correct factory is used.
-     */
-    private fun createSafeAllocator(): RootAllocator {
-        return try {
-            // 1. Get the Unsafe Factory instance
-            val factory = UnsafeAllocationManager.FACTORY
-
-            // 2. Find the constructor: RootAllocator(AllocationManager.Factory, long)
-            val constructor = RootAllocator::class.java.getConstructor(
-                AllocationManager.Factory::class.java,
-                Long::class.javaPrimitiveType
-            )
-
-            // 3. Create the instance
-            Log.d("ArgoRepository", "Creating allocator via Reflection with UnsafeFactory")
-            constructor.newInstance(factory, Long.MAX_VALUE)
-
-        } catch (e: Exception) {
-            Log.e("ArgoRepository", "Reflection failed. Falling back to default.", e)
-            // Fallback: This might crash if system property didn't work, but it's our last resort.
-            RootAllocator(Long.MAX_VALUE)
         }
     }
 
@@ -145,7 +86,7 @@ class ArgoRepository(private val api: ArgoApi) {
             val lon = (Math.random() * 360) - 180
             val temp = 10.0 + Math.random() * 20.0
             val id = 1000000 + (Math.random() * 8999999).toInt()
-            list.add(ArgoRecord(platformNumber = id, latitude = lat, longitude = lon, temp = temp, psal = 35.0, pres = 10.0))
+            list.add(ArgoRecord(platformNumber = id, latitude = lat, longitude = lon, temp = temp, psal = 35.0, pres = 10.0, time = "2025-01-01 12:00:00"))
         }
         return list
     }
