@@ -55,7 +55,7 @@ fun ChatScreen(navController: NavController, repository: ChatRepository) {
             .fillMaxSize()
             .background(OceanBlack)
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(top = 100.dp)) {
             // Header
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
