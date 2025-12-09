@@ -1,23 +1,32 @@
 package com.example.argooceanexplorer.ui
 
-import android.preference.PreferenceManager
 import androidx.compose.animation.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.argooceanexplorer.data.model.ArgoRecord
@@ -34,11 +43,18 @@ import com.example.argooceanexplorer.viewmodel.MapsViewModel
 import com.example.argooceanexplorer.viewmodel.MapsViewModelFactory
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 
 @Composable
 fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
@@ -57,20 +73,28 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     // --- State for minimizing the panel ---
-    var isFilterPanelOpen by remember { mutableStateOf(true) }
+    var isFilterPanelOpen by rememberSaveable { mutableStateOf(true) }
 
     // Filter state
-    var selectedStatus by remember { mutableStateOf("All Status") }
-    var selectedType by remember { mutableStateOf("All Types") }
-    var tempMin by remember { mutableStateOf("-5") }
-    var tempMax by remember { mutableStateOf("30") }
-    var salinityMin by remember { mutableStateOf("30") }
-    var salinityMax by remember { mutableStateOf("40") }
+    var selectedStatus by rememberSaveable { mutableStateOf("All Status") }
+    var selectedType by rememberSaveable { mutableStateOf("All Types") }
+    var tempMin by rememberSaveable { mutableStateOf("-5") }
+    var tempMax by rememberSaveable { mutableStateOf("30") }
+    var salinityMin by rememberSaveable { mutableStateOf("30") }
+    var salinityMax by rememberSaveable { mutableStateOf("40") }
+
+    // Persist last camera state (center + zoom) across recompositions/process
+    var lastCenterLat by rememberSaveable { mutableStateOf(10.0) }
+    var lastCenterLon by rememberSaveable { mutableStateOf(65.0) }
+    var lastZoom by rememberSaveable { mutableStateOf(5.0) }
 
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        Configuration.getInstance().load(context, PreferenceManager.getDefaultSharedPreferences(context))
-        Configuration.getInstance().userAgentValue = context.packageName
+        // Use applicationContext and a dedicated SharedPreferences for osmdroid
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE)
+        Configuration.getInstance().load(appCtx, prefs)
+        Configuration.getInstance().userAgentValue = appCtx.packageName
     }
 
     LaunchedEffect(errorMessage) {
@@ -97,13 +121,13 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                 if (record.latitude != null && record.longitude != null) {
                     val marker = Marker(map)
                     marker.position = GeoPoint(record.latitude, record.longitude)
+                    val t = record.temp
                     val markerColor = when {
-                        record.temp != null && record.temp!! > 25 -> android.graphics.Color.parseColor("#FF9800")
-                        record.temp != null && record.temp!! < 5 -> android.graphics.Color.parseColor("#FF5252")
-                        else -> android.graphics.Color.parseColor("#4CAF50")
+                        t != null && t > 25 -> "#FF9800".toColorInt()
+                        t != null && t < 5 -> "#FF5252".toColorInt()
+                        else -> "#4CAF50".toColorInt()
                     }
 
-                    // Now this will work because the function is defined outside the class
                     val dotDrawable = createDotMarker(context, markerColor)
                     marker.icon = dotDrawable
                     marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -124,7 +148,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     val typeOptions = remember { listOf("All Types", "Active Float", "BGC Float") }
 
     val totalCount = markers.size
-    val activeCount = markers.count { it.temp != null && it.temp!! in 5.0..25.0 }
+    val activeCount = markers.count { it.temp?.let { t -> t in 5.0..25.0 } == true }
     val visibleCount = markers.size
 
     GradientBackground {
@@ -135,30 +159,62 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                     onClick = { navController?.navigate(Routes.CHAT) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = CircleShape
+                    shape = CircleShape,
                 ) {
-                    Icon(Icons.Default.Chat, contentDescription = "Chat")
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Open chat")
                 }
             }
         ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                val density = LocalDensity.current
+                val screenHeightPx = with(density) { maxHeight.toPx() }
+
+                // Base spacing scaled by screen height for small devices
+                val baseMarginDp = with(density) {
+                    val scaled = if (screenHeightPx < 700f) 24f else 16f
+                    scaled.dp
+                }
+
+                // Track measured height of summary cards to compute dynamic top inset
+                var summaryHeightPx by remember { mutableStateOf(0f) }
+                val topInsetDp = with(density) { (summaryHeightPx).toDp() + baseMarginDp }
 
                 // 1. Full Screen Map
                 AndroidView(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { contentDescription = "Ocean map" },
                     factory = { ctx ->
                         MapView(ctx).apply {
                             setTileSource(TileSourceFactory.MAPNIK)
                             setMultiTouchControls(true)
-                            controller.setZoom(5.0)
-                            controller.setCenter(GeoPoint(10.0, 65.0))
+                            // Restore last camera state
+                            controller.setZoom(lastZoom)
+                            controller.setCenter(GeoPoint(lastCenterLat, lastCenterLon))
+                            // Listen for user interactions and remember camera
+                            setMapListener(object : MapListener {
+                                override fun onScroll(event: ScrollEvent?): Boolean {
+                                    event?.source?.mapCenter?.let {
+                                        lastCenterLat = it.latitude
+                                        lastCenterLon = it.longitude
+                                    }
+                                    return true
+                                }
+                                override fun onZoom(event: ZoomEvent?): Boolean {
+                                    event?.zoomLevel?.let { lastZoom = it }
+                                    return true
+                                }
+                            })
                             mapView = this
-                            // Dark filter removed to fix black screen issue
                         }
                     }
                 )
 
-                // 2. Summary Cards
+                // 2. Summary Cards (measured for dynamic inset)
                 SummaryCards(
                     total = totalCount,
                     active = activeCount,
@@ -167,14 +223,19 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         .align(Alignment.TopCenter)
                         .padding(top = 16.dp, start = 16.dp, end = 16.dp)
                         .fillMaxWidth(0.9f)
+                        .zIndex(2f)
+                        .onGloballyPositioned { layoutCoordinates ->
+                            summaryHeightPx = layoutCoordinates.size.height.toFloat()
+                        }
                 )
 
-                // 3. Dynamic Filter Panel (Minimizable) - Left Side
+                // 3. Dynamic Filter Panel (Minimizable) - Left Side, with glassmorphism
                 Column(
                     modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 16.dp, top = 80.dp) // Push down below summary cards
-                        .width(280.dp)
+                        .align(Alignment.TopStart)
+                        .padding(start = 16.dp, top = topInsetDp)
+                        .width(300.dp)
+                        .zIndex(1f)
                 ) {
                     // --- Control Row: Filter Toggle & Refresh ---
                     Row(
@@ -184,6 +245,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         // Filters Toggle Button
                         Button(
                             onClick = { isFilterPanelOpen = !isFilterPanelOpen },
+                            enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = NeonCyan,
                                 contentColor = OceanBlack
@@ -193,7 +255,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                             modifier = Modifier.height(36.dp)
                         ) {
                             val icon = if (isFilterPanelOpen) Icons.Default.Remove else Icons.Default.Add
-                            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(imageVector = icon, contentDescription = if (isFilterPanelOpen) "Hide filters" else "Show filters", modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Filters",
@@ -206,7 +268,8 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         GlassCard(
                             modifier = Modifier
                                 .height(36.dp)
-                                .clickable { viewModel.loadData() } // Ensure loadData is public
+                                .semantics { contentDescription = "Refresh data" }
+                                .clickable(enabled = !isLoading) { viewModel.loadData() }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +283,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "Refresh",
+                                    text = if (isLoading) "Refreshing…" else "Refresh",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = OceanTextPrimary
                                 )
@@ -228,63 +291,108 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         }
                     }
 
-                    // --- The Panel itself (Animated) ---
+                    // --- The Panel itself (Animated) with Custom Glassmorphism ---
                     AnimatedVisibility(
                         visible = isFilterPanelOpen,
-                        enter = slideInHorizontally(initialOffsetX = { -it }) + fadeIn(),
-                        exit = slideOutHorizontally(targetOffsetX = { -it }) + fadeOut()
+                        enter = slideInHorizontally(initialOffsetX = { -it / 2 }) + fadeIn(),
+                        exit = slideOutHorizontally(targetOffsetX = { -it / 2 }) + fadeOut()
                     ) {
-                        EnhancedFilterPanel(
-                            selectedRegion = selectedRegion,
-                            regionOptions = regionOptions,
-                            onRegionSelect = { viewModel.onRegionSelected(it) },
-                            selectedStatus = selectedStatus,
-                            statusOptions = statusOptions,
-                            onStatusSelect = { selectedStatus = it },
-                            selectedType = selectedType,
-                            typeOptions = typeOptions,
-                            onTypeSelect = { selectedType = it },
-                            tempMin = tempMin,
-                            tempMax = tempMax,
-                            onTempMinChange = { tempMin = it },
-                            onTempMaxChange = { tempMax = it },
-                            salinityMin = salinityMin,
-                            salinityMax = salinityMax,
-                            onSalinityMinChange = { salinityMin = it },
-                            onSalinityMaxChange = { salinityMax = it },
-                            onApply = { viewModel.onRegionSelected(selectedRegion) },
-                            onReset = {
-                                selectedStatus = "All Status"
-                                selectedType = "All Types"
-                                tempMin = "-5"
-                                tempMax = "30"
-                                salinityMin = "30"
-                                salinityMax = "40"
-                                viewModel.onRegionSelected("Arabian Sea")
-                            },
-                            modifier = Modifier.fillMaxHeight(0.6f)
-                        )
+                        // Custom Glassmorphism Surface
+                        Surface(
+                            modifier = Modifier.fillMaxHeight(0.6f),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0x30FFFFFF), // Semi-transparent white
+                            border = BorderStroke(1.dp, Color(0x50FFFFFF)),
+                            shadowElevation = 8.dp
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color(0x40FFFFFF),
+                                                Color(0x20FFFFFF)
+                                            )
+                                        )
+                                    )
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    EnhancedFilterPanel(
+                                        selectedRegion = selectedRegion,
+                                        regionOptions = regionOptions,
+                                        onRegionSelect = { viewModel.onRegionSelected(it) },
+                                        selectedStatus = selectedStatus,
+                                        statusOptions = statusOptions,
+                                        onStatusSelect = { selectedStatus = it },
+                                        selectedType = selectedType,
+                                        typeOptions = typeOptions,
+                                        onTypeSelect = { selectedType = it },
+                                        tempMin = tempMin,
+                                        tempMax = tempMax,
+                                        onTempMinChange = { tempMin = it },
+                                        onTempMaxChange = { tempMax = it },
+                                        salinityMin = salinityMin,
+                                        salinityMax = salinityMax,
+                                        onSalinityMinChange = { salinityMin = it },
+                                        onSalinityMaxChange = { salinityMax = it },
+                                        onApply = { viewModel.onRegionSelected(selectedRegion) },
+                                        onReset = {
+                                            selectedStatus = "All Status"
+                                            selectedType = "All Types"
+                                            tempMin = "-5"
+                                            tempMax = "30"
+                                            salinityMin = "30"
+                                            salinityMax = "40"
+                                            viewModel.onRegionSelected("All Regions")
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                // 4. Location Scan Panel (Right Side)
+                // 4. Location Scan Panel (Right Side) with Custom Glassmorphism
                 AnimatedVisibility(
                     visible = selectedRecord != null,
-                    enter = slideInVertically(initialOffsetY = { 0 }) + fadeIn(),
-                    exit = slideOutVertically(targetOffsetY = { 0 }) + fadeOut(),
+                    enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { it / 4 }) + fadeOut(),
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
-                        .width(320.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(end = 16.dp, top = topInsetDp)
+                        .width(340.dp)
                         .fillMaxHeight(0.8f)
+                        .zIndex(1f)
                 ) {
-                    LocationScanPanel(
-                        record = selectedRecord,
-                        onClose = { selectedRecord = null },
-                        onAnalyze = {
-                            navController?.navigate(Routes.ANALYTICS)
+                    // Custom Glassmorphism Surface
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0x30FFFFFF), // Semi-transparent white
+                        border = BorderStroke(1.dp, Color(0x50FFFFFF)),
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color(0x40FFFFFF),
+                                            Color(0x20FFFFFF)
+                                        )
+                                    )
+                                )
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                LocationScanPanel(
+                                    record = selectedRecord,
+                                    onClose = { selectedRecord = null },
+                                    onAnalyze = { navController?.navigate(Routes.ANALYTICS) }
+                                )
+                            }
                         }
-                    )
+                    }
                 }
 
                 if (isLoading) {
@@ -296,23 +404,9 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
             }
         }
     }
-} // <--- End of MapsScreen Function
+}
 
 // --- HELPER FUNCTIONS OUTSIDE THE COMPOSABLE ---
-
-object ColorFilterGenerator {
-    fun getDarkFilter(): android.graphics.ColorMatrixColorFilter {
-        val matrix = android.graphics.ColorMatrix()
-        val oceanMatrix = floatArrayOf(
-            -1.0f,  0.0f,  0.0f, 0.0f,  60f,
-            0.0f, -1.0f,  0.0f, 0.0f,  80f,
-            0.0f,  0.0f, -1.0f, 0.0f, 120f,
-            0.0f,  0.0f,  0.0f, 1.0f,   0f
-        )
-        matrix.set(oceanMatrix)
-        return android.graphics.ColorMatrixColorFilter(matrix)
-    }
-}
 
 fun createDotMarker(context: android.content.Context, color: Int): android.graphics.drawable.Drawable {
     val size = 48 // px
@@ -335,5 +429,5 @@ fun createDotMarker(context: android.content.Context, color: Int): android.graph
     paint.style = android.graphics.Paint.Style.FILL
     canvas.drawCircle(size/2f, size/2f, 8f, paint)
 
-    return android.graphics.drawable.BitmapDrawable(context.resources, bitmap)
+    return bitmap.toDrawable(context.resources)
 }
