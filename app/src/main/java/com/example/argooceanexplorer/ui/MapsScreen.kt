@@ -17,16 +17,18 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.toColorInt
+import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.argooceanexplorer.data.model.ArgoRecord
@@ -51,10 +53,6 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
-import androidx.compose.ui.zIndex
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 
 @Composable
 fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
@@ -72,8 +70,8 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     var mapView: MapView? by remember { mutableStateOf(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // --- State for minimizing the panel ---
-    var isFilterPanelOpen by rememberSaveable { mutableStateOf(true) }
+    // --- FIX 1: Default the panel to FALSE (Closed) so the map starts clean ---
+    var isFilterPanelOpen by rememberSaveable { mutableStateOf(false) }
 
     // Filter state
     var selectedStatus by rememberSaveable { mutableStateOf("All Status") }
@@ -90,7 +88,6 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
 
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        // Use applicationContext and a dedicated SharedPreferences for osmdroid
         val appCtx = context.applicationContext
         val prefs = appCtx.getSharedPreferences("osmdroid", android.content.Context.MODE_PRIVATE)
         Configuration.getInstance().load(appCtx, prefs)
@@ -132,8 +129,14 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                     marker.icon = dotDrawable
                     marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     marker.title = "Float ${record.platformNumber}"
+
                     marker.setOnMarkerClickListener { _, _ ->
                         selectedRecord = record
+
+                        // --- FIX 2: Auto-close Filter Panel when selecting a float ---
+                        // This prevents the two panels from overlapping on small screens
+                        isFilterPanelOpen = false
+
                         true
                     }
                     map.overlays.add(marker)
@@ -195,7 +198,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                             // Restore last camera state
                             controller.setZoom(lastZoom)
                             controller.setCenter(GeoPoint(lastCenterLat, lastCenterLon))
-                            // Listen for user interactions and remember camera
+
                             setMapListener(object : MapListener {
                                 override fun onScroll(event: ScrollEvent?): Boolean {
                                     event?.source?.mapCenter?.let {
@@ -214,7 +217,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                     }
                 )
 
-                // 2. Summary Cards (measured for dynamic inset)
+                // 2. Summary Cards
                 SummaryCards(
                     total = totalCount,
                     active = activeCount,
@@ -229,7 +232,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         }
                 )
 
-                // 3. Dynamic Filter Panel (Minimizable) - Left Side, with glassmorphism
+                // 3. Dynamic Filter Panel (Minimizable) - Left Side
                 Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -244,7 +247,15 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                     ) {
                         // Filters Toggle Button
                         Button(
-                            onClick = { isFilterPanelOpen = !isFilterPanelOpen },
+                            onClick = {
+                                isFilterPanelOpen = !isFilterPanelOpen
+
+                                // --- FIX 3: Auto-close Location Panel if opening filters ---
+                                // Ensures we don't have both panels fighting for space
+                                if (isFilterPanelOpen) {
+                                    selectedRecord = null
+                                }
+                            },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = NeonCyan,
@@ -291,17 +302,16 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         }
                     }
 
-                    // --- The Panel itself (Animated) with Custom Glassmorphism ---
+                    // --- The Panel itself (Animated) ---
                     AnimatedVisibility(
                         visible = isFilterPanelOpen,
                         enter = slideInHorizontally(initialOffsetX = { -it / 2 }) + fadeIn(),
                         exit = slideOutHorizontally(targetOffsetX = { -it / 2 }) + fadeOut()
                     ) {
-                        // Custom Glassmorphism Surface
                         Surface(
                             modifier = Modifier.fillMaxHeight(0.6f),
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0x30FFFFFF), // Semi-transparent white
+                            color = Color(0x30FFFFFF),
                             border = BorderStroke(1.dp, Color(0x50FFFFFF)),
                             shadowElevation = 8.dp
                         ) {
@@ -309,10 +319,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                                 modifier = Modifier
                                     .background(
                                         brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color(0x40FFFFFF),
-                                                Color(0x20FFFFFF)
-                                            )
+                                            colors = listOf(Color(0x40FFFFFF), Color(0x20FFFFFF))
                                         )
                                     )
                             ) {
@@ -335,7 +342,11 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                                         salinityMax = salinityMax,
                                         onSalinityMinChange = { salinityMin = it },
                                         onSalinityMaxChange = { salinityMax = it },
-                                        onApply = { viewModel.onRegionSelected(selectedRegion) },
+                                        onApply = {
+                                            viewModel.onRegionSelected(selectedRegion)
+                                            // Optional: Close panel after applying to see map better
+                                            // isFilterPanelOpen = false
+                                        },
                                         onReset = {
                                             selectedStatus = "All Status"
                                             selectedType = "All Types"
@@ -353,7 +364,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                     }
                 }
 
-                // 4. Location Scan Panel (Right Side) with Custom Glassmorphism
+                // 4. Location Scan Panel (Right Side)
                 AnimatedVisibility(
                     visible = selectedRecord != null,
                     enter = slideInVertically(initialOffsetY = { it / 4 }) + fadeIn(),
@@ -365,11 +376,10 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                         .fillMaxHeight(0.8f)
                         .zIndex(1f)
                 ) {
-                    // Custom Glassmorphism Surface
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0x30FFFFFF), // Semi-transparent white
+                        color = Color(0x30FFFFFF),
                         border = BorderStroke(1.dp, Color(0x50FFFFFF)),
                         shadowElevation = 8.dp
                     ) {
@@ -377,10 +387,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
                             modifier = Modifier
                                 .background(
                                     brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color(0x40FFFFFF),
-                                            Color(0x20FFFFFF)
-                                        )
+                                        colors = listOf(Color(0x40FFFFFF), Color(0x20FFFFFF))
                                     )
                                 )
                         ) {
@@ -406,7 +413,7 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
     }
 }
 
-// --- HELPER FUNCTIONS OUTSIDE THE COMPOSABLE ---
+// --- HELPER FUNCTIONS ---
 
 fun createDotMarker(context: android.content.Context, color: Int): android.graphics.drawable.Drawable {
     val size = 48 // px
@@ -419,10 +426,8 @@ fun createDotMarker(context: android.content.Context, color: Int): android.graph
         setShadowLayer(10f, 0f, 0f, color)
     }
 
-    // Draw outer glow/fill
     canvas.drawCircle(size/2f, size/2f, (size/2f) - 6, paint)
 
-    // Draw white core
     paint.shader = null
     paint.clearShadowLayer()
     paint.color = android.graphics.Color.WHITE
