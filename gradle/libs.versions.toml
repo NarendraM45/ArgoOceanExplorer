@@ -1,5 +1,6 @@
 [versions]
 agp = "8.13.1"
+arrowMemoryNetty = "18.0.0"
 arrowVector = "18.0.0"
 arrowMemory = "18.0.0"
 coilCompose = "2.7.0"
@@ -42,6 +43,7 @@ androidx-ui = { module = "androidx.compose.ui:ui", version.ref = "ui" }
 androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "uiTooling" }
 androidx-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview", version.ref = "uiToolingPreview" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+arrow-memory-netty = { module = "org.apache.arrow:arrow-memory-netty", version.ref = "arrowMemoryNetty" }
 ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }

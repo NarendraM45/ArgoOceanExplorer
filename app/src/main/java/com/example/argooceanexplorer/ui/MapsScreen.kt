@@ -72,7 +72,6 @@ fun MapsScreen(navController: NavController?, repository: ArgoRepository) {
 
     // --- FIX 1: Default the panel to FALSE (Closed) so the map starts clean ---
     var isFilterPanelOpen by rememberSaveable { mutableStateOf(false) }
-
     // Filter state
     var selectedStatus by rememberSaveable { mutableStateOf("All Status") }
     var selectedType by rememberSaveable { mutableStateOf("All Types") }

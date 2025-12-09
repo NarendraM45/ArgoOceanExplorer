@@ -6,11 +6,11 @@ plugins {
 
 android {
     namespace = "com.example.argooceanexplorer"
-    compileSdk = 36 // Ensure this matches your libs.versions.toml
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.argooceanexplorer"
-        minSdk = 26 // Netty often prefers 26+, but 24 might work
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
@@ -24,10 +24,9 @@ android {
             excludes += "META-INF/DEPENDENCIES"
             excludes += "META-INF/INDEX.LIST"
             excludes += "arrow-git.properties"
-
-            // CRITICAL: Keep these files for Arrow to find the allocator
-            pickFirsts += "META-INF/io.netty.versions.properties"
+            // Keep these just in case, though Unsafe is less picky
             pickFirsts += "META-INF/services/org.apache.arrow.memory.AllocationManager"
+            pickFirsts += "META-INF/io.netty.versions.properties"
         }
     }
 
@@ -87,16 +86,14 @@ dependencies {
     // --- OSMDroid ---
     implementation("org.osmdroid:osmdroid-android:6.1.18")
 
-    // --- Apache Arrow (STRICT VERSION MATCHING REQUIRED) ---
-    // Ensure libs.arrow.vector is version 18.0.0 in your TOML
+    // --- Apache Arrow ---
     implementation(libs.arrow.vector)
     implementation(libs.arrow.memory)
 
-    // Use Netty allocator (v18.0.0) - More stable on Android
-    implementation("org.apache.arrow:arrow-memory-netty:18.0.0")
-
-    // DO NOT include arrow-memory-unsafe (v11.0.0) here to avoid conflicts
-
+    // --- CRITICAL FIX: Use Unsafe allocator ONLY ---
+    // Removed libs.arrow.memory.netty to prevent crashes
+    implementation("org.apache.arrow:arrow-memory-unsafe:18.0.0")
+    //implementation("org.apache.arrow:arrow-memory-netty:18.0.0")
     // --- Third-party libs ---
     implementation(libs.core)          // Vico core
     implementation(libs.compose)       // Vico compose
@@ -110,7 +107,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-    debugImplementation(libs.mockwebserver) // Fix unresolved references in DebugMockServer
+    debugImplementation(libs.mockwebserver)
 
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
