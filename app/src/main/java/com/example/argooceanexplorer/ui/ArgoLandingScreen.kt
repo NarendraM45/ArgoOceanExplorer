@@ -2,10 +2,13 @@ package com.example.argooceanexplorer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +79,9 @@ fun ArgoLandingScreen(navController: NavController?) {
             // Website: w-[280px] min-h-[180px] p-6 rounded-2xl bg-white/[0.05] backdrop-blur-xl border border-white/10
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.widthIn(max = 900.dp)
+                modifier = Modifier
+                    .widthIn(max = 1200.dp) // Increased max width to fit 4 cards
+                    .horizontalScroll(rememberScrollState()) // Enable scrolling for smaller screens
             ) {
                 MenuCard(
                     title = "Interactive Maps",
@@ -97,6 +102,13 @@ fun ArgoLandingScreen(navController: NavController?) {
                     desc = "Visualize ocean temperature, salinity, and depth profiles.",
                     icon = Icons.Default.Analytics,
                     onClick = { navController?.navigate(Routes.ANALYTICS) }
+                )
+
+                MenuCard(
+                    title = "Dashboard",
+                    desc = "Comprehensive view of all metrics and system status.",
+                    icon = Icons.Default.Dashboard,
+                    onClick = { navController?.navigate(Routes.DASHBOARD) }
                 )
             }
         }

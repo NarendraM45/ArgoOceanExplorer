@@ -93,8 +93,8 @@ dependencies {
 
     // --- CRITICAL FIX: Use Unsafe allocator ONLY ---
     // Removed libs.arrow.memory.netty to prevent crashes
-    implementation("org.apache.arrow:arrow-memory-unsafe:18.0.0")
-    //implementation("org.apache.arrow:arrow-memory-netty:18.0.0")
+    // implementation("org.apache.arrow:arrow-memory-unsafe:18.0.0")
+    implementation("org.apache.arrow:arrow-memory-netty:18.0.0")
     // --- Third-party libs ---
     implementation(libs.core)          // Vico core
     implementation(libs.compose)       // Vico compose

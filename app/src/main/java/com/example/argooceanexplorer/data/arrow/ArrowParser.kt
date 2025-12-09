@@ -45,7 +45,7 @@ object ArrowParser {
                              // Basic formatting for now - typically Arrow timestamp is micros
                              val seconds = it / 1000000
                              java.time.Instant.ofEpochSecond(seconds).toString()
-                        },
+                        } ?: timeVec?.getObject(r)?.toString(),
                         latitude = getDouble(latVec),
                         longitude = getDouble(lonVec),
                         temp = getDouble(tempVec),

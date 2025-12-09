@@ -26,7 +26,11 @@ data class ChatbotResponseDto(
     val analysis: Any? = null,
 
     @SerializedName("summary")
-    val summary: Any? = null
+    val summary: Any? = null,
+
+    // Backend often returns "result" for general/closest/summary modes
+    @SerializedName("result")
+    val result: Any? = null
 )
 
 // Domain Models

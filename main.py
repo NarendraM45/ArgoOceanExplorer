@@ -11,7 +11,7 @@ import pandas as pd
 import numpy as np
 import struct
 import os
-from typing import List
+from typing import List,Any
 import re
 from datetime import datetime, date, timedelta
 from dateutil.relativedelta import relativedelta
@@ -27,6 +27,7 @@ import ast
 import agents
 import session as sessions
 import ollama
+from psycopg2 import sql,connect
 import logging
 # --- Configuration ---
 
@@ -586,7 +587,7 @@ def time_series_aggregate_and_forecast_multi(
     return result'''
 
 def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, start_date, end_date):
-    # Arrow schema - only include columns that exist in your tables
+    # Arrow schema - includes all columns from your table
     schema = pa.schema([
         ('id', pa.int64()),
         ('time', pa.timestamp('us')),
@@ -598,6 +599,10 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
         ('cycle_number', pa.float64()),
         ('platform_number', pa.int64()),
         ('time_qc', pa.int32()),
+        ('pres_qc', pa.int32()),
+        ('psal_qc', pa.int32()),
+        ('temp_qc', pa.int32()),
+        ('data_mode', pa.string())
     ])
 
     # date -> month index calculation (preserves your original approach)
@@ -613,12 +618,13 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
     # Make sure SQL SELECT order matches this 'cols' list exactly
     cols = [
         'id', 'time', 'latitude', 'longitude', 'temp', 'psal', 'pres',
-        'cycle_number', 'platform_number', 'time_qc'
+        'cycle_number', 'platform_number', 'time_qc', 'pres_qc', 'psal_qc',
+        'temp_qc', 'data_mode'
     ]
 
     print(months1, months2)
     for i in range(months1, months2 + 1):
-        if i < 1:
+        if i<1:
             continue
         try:
             conn = psycopg2.connect(
@@ -639,10 +645,11 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
                         with conn.cursor(name=cursor_name) as cur:
                             query = f"""
                                 SELECT id, time, latitude, longitude, temp, psal, pres,
-                                       cycle_number, platform_number, time_qc
+                                       cycle_number, platform_number, time_qc, pres_qc, psal_qc,
+                                       temp_qc, data_mode
                                   FROM {table}
                                  WHERE longitude BETWEEN %s AND %s
-                                   AND latitude BETWEEN %s AND %s
+                                   AND latitude  BETWEEN %s AND %s
                                    AND pres BETWEEN %s AND %s
                                    AND time::timestamp BETWEEN %s AND %s
                             """
@@ -663,12 +670,8 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
                                 # Safely convert 'time' (text in DB) to datetime; invalid -> NaT
                                 df_chunk['time'] = pd.to_datetime(df_chunk['time'], errors='coerce')
 
-                                # Add missing QC columns as defaults
-                                df_chunk['pres_qc'] = 1
-                                df_chunk['psal_qc'] = 1
-                                df_chunk['temp_qc'] = 1
-                                df_chunk['data_mode'] = 'R'  # or whatever default you want
-
+                                # Note: some integer columns may contain NULLs and become float in pandas.
+                                # pyarrow.from_pandas with an explicit schema will coerce types where possible.
                                 # Create a fresh sink + writer per chunk (self-contained IPC stream)
                                 sink = pa.BufferOutputStream()
                                 with pa.ipc.new_stream(sink, schema) as writer:
@@ -679,6 +682,7 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
                                 yield sink.getvalue().to_pybytes()
 
                     except Exception as e_table:
+                        # log per-table error and continue to next partition
                         print(f"Error streaming table {table} (month {i}): {e_table}")
                         continue
 
@@ -687,6 +691,252 @@ def arrow_streamer(min_long, max_long, min_lat, max_lat, min_depth, max_depth, s
         except Exception as e_db:
             print(f"Error connecting/streaming month {i}: {e_db}")
             continue
+
+
+def _parse_date_value(v):
+    """Parses input into a datetime object (not just date)."""
+    if v is None:
+        return None
+        
+    # 1. If it's already a datetime, return it as is
+    if isinstance(v, datetime):
+        return v
+        
+    # 2. If it's a date object, convert to datetime (defaults to 00:00:00)
+    if isinstance(v, date):
+        return datetime(v.year, v.month, v.day)
+        
+    s = str(v).strip()
+    
+    # 3. Try ISO format (handles '2025-01-01' and '2025-01-01 12:00:00')
+    try:
+        return datetime.fromisoformat(s)
+    except Exception:
+        pass
+
+    # 4. Regex: YYYY/MM/DD or YYYY-MM-DD
+    m = re.search(r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})', s)
+    if m:
+        y, mo, d = map(int, m.groups())
+        try:
+            return datetime(y, mo, d)  # Returns datetime
+        except:
+            pass
+
+    # 5. Regex: DD/MM/YYYY or DD-MM-YYYY
+    m2 = re.search(r'(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})', s)
+    if m2:
+        d, mo, y = m2.groups()
+        y = int(y) if len(y) == 4 else (2000 + int(y))
+        try:
+            return datetime(int(y), int(mo), int(d)) # Returns datetime
+        except:
+            pass
+
+    # 6. Try pandas as last resort
+    try:
+        import pandas as pd
+        dt = pd.to_datetime(s, errors="coerce")
+        if not pd.isna(dt):
+            return dt.to_pydatetime() # Converts pandas Timestamp to python datetime
+    except Exception:
+        pass
+        
+    return None
+
+
+def _extract_dates_from_text(text):
+    """Return (start_date, end_date) or (None, None). Tries: YYYY-MM-DD range, 'from X to Y', single date."""
+    text = str(text)
+    # ISO date occurrences
+    iso_dates = re.findall(r'\d{4}-\d{2}-\d{2}', text)
+    if len(iso_dates) >= 2:
+        s = _parse_date_value(iso_dates[0])
+        e = _parse_date_value(iso_dates[1])
+        return s, e
+    # "from X to Y"
+    m = re.search(r'from\s+([^\s,;]+)\s+(?:to|-)\s+([^\s,;]+)', text, flags=re.IGNORECASE)
+    if m:
+        s = _parse_date_value(m.group(1))
+        e = _parse_date_value(m.group(2))
+        return s, e
+    # "between X and Y"
+    m2 = re.search(r'between\s+([^\s,;]+)\s+and\s+([^\s,;]+)', text, flags=re.IGNORECASE)
+    if m2:
+        s = _parse_date_value(m2.group(1))
+        e = _parse_date_value(m2.group(2))
+        return s, e
+    # single ISO date
+    if iso_dates:
+        d = _parse_date_value(iso_dates[0])
+        return d, d
+    return None, None
+
+def extract_sql_from_response(resp: Any) -> str:
+    """
+    Robustly extract SQL from a raw LLM response object or string.
+    Tries, in order:
+      1. Triple-backtick fenced block (```sql ... ``` or ``` ... ```).
+      2. Quoted content following patterns like content='...' in object reprs.
+      3. First SQL statement starting at SELECT or WITH up to the final semicolon.
+      4. Fallback: remove markdown/backticks and return remainder trimmed.
+    """
+    # Normalize to string
+    s = ""
+    try:
+        # If it's a dict with message.content as in ollama.chat
+        if isinstance(resp, dict):
+            msg = resp.get("message")
+            if isinstance(msg, dict) and "content" in msg and msg["content"]:
+                s = str(msg["content"])
+            else:
+                s = str(resp)
+        else:
+            # could be object with .message or .text
+            if hasattr(resp, "message") and getattr(resp, "message") is not None:
+                try:
+                    s = str(getattr(resp, "message"))
+                except Exception:
+                    s = str(resp)
+            elif hasattr(resp, "text"):
+                s = str(getattr(resp, "text"))
+            else:
+                s = str(resp)
+    except Exception:
+        s = str(resp)
+
+    s = s or ""
+    s = s.strip()
+
+    # 1) triple-backtick fenced SQL
+    m = re.search(r"```(?:sql)?\s*(.*?)\s*```", s, flags=re.IGNORECASE | re.DOTALL)
+    if m:
+        candidate = m.group(1).strip()
+        return _finalize_sql(candidate)
+
+    # 2) quoted content after a 'content=' occurrence (common in reprs)
+    m2 = re.search(r"content\s*=\s*([rR]?[\"'])(?P<inner>.*?)(\1)", s, flags=re.DOTALL)
+    if m2:
+        candidate = m2.group("inner").strip()
+        # if fenced inside the quoted content, strip again
+        m2b = re.search(r"```(?:sql)?\s*(.*?)\s*```", candidate, flags=re.IGNORECASE | re.DOTALL)
+        if m2b:
+            return _finalize_sql(m2b.group(1))
+        return _finalize_sql(candidate)
+
+    # 3) Find first SQL-like keyword (SELECT/ WITH) and take up to last semicolon
+    sql_start = re.search(r"\b(select|with)\b", s, flags=re.IGNORECASE)
+    if sql_start:
+        start_idx = sql_start.start()
+        # Find the last semicolon after start_idx
+        after = s[start_idx:]
+        last_semi = after.rfind(';')
+        if last_semi != -1:
+            candidate = after[: last_semi + 1 ]
+        else:
+            candidate = after
+        return _finalize_sql(candidate)
+
+    # 4) Fallback: strip triple ticks/backticks/markdown and return what's left
+    s_clean = re.sub(r"```", "", s)
+    s_clean = s_clean.strip("`\"' \n\r\t")
+    return _finalize_sql(s_clean)
+
+
+def _finalize_sql(candidate: str) -> str:
+    """
+    Final cleanup: remove surrounding quotes/backticks, normalize whitespace, remove
+    stray leading/trailing non-SQL text if obvious, and return stripped string.
+    """
+    if candidate is None:
+        return ""
+    # remove surrounding triple quotes/backticks/extra quotes
+    candidate = candidate.strip()
+    candidate = candidate.strip("`\"'\n\r\t ")
+    # collapse excessive internal whitespace to single spaces on each line, but keep newlines
+    # keep line breaks but normalize trailing spaces
+    lines = [ln.rstrip() for ln in candidate.splitlines()]
+    # remove any leading non-SQL token noise (e.g., "Message(...)" left-over)
+    # if first non-empty line doesn't start with common SQL keywords, try to find a line that does
+    if lines:
+        first = next((ln for ln in lines if ln.strip()), "")
+        if not re.match(r"^\s*(select|with|insert|update|delete|create|drop)\b", first, flags=re.IGNORECASE):
+            # search for a line that looks like SQL
+            for i, ln in enumerate(lines):
+                if re.match(r"^\s*(select|with)\b", ln, flags=re.IGNORECASE):
+                    lines = lines[i:]
+                    break
+    candidate = "\n".join(lines).strip()
+    # final whitespace normalization: ensure single trailing newline removed
+    return candidate.strip()
+
+# ----------------------
+# Example usage in your code:
+# ----------------------
+# llm_resp = ... (what you get from ollama.chat or model.chat)
+# raw_sql = extract_sql_from_response(llm_resp)
+# print("RAW SQL:\n", raw_sql)
+def normalize_column_names(sql_text: str) -> str:
+    # map short names to actual names used in your DB
+    # word-boundary replacements to avoid accidental partial matches
+    mappings = {
+        r'\bLAT\b': 'latitude',
+        r'\blat\b': 'latitude',
+        r'\bLNG\b': 'longitude',
+        r'\blng\b': 'longitude',
+        r'\bLON\b': 'longitude',
+        r'\blon\b': 'longitude'
+    }
+    out = sql_text
+    for pat, repl in mappings.items():
+        out = re.sub(pat, repl, out, flags=re.IGNORECASE)
+    return out
+
+# --- helper: inclusive month list between two dates (handles year wrap) ---
+def month_list_between(start_date: date, end_date: date):
+    months = []
+    y, m = start_date.year, start_date.month
+    end_y, end_m = end_date.year, end_date.month
+    while (y, m) <= (end_y, end_m):
+        months.append((y, m))
+        if m == 12:
+            m = 1
+            y += 1
+        else:
+            m += 1
+    return months
+
+
+
+def _extract_numeric_latlon(text):
+    """
+    Try to extract explicit numeric lat/lon pairs from text.
+    Returns (min_lat, max_lat, min_lon, max_lon) or (None, None, None, None)
+    If exact lat/lon found, expand by +/-5 degrees (same as your structured function).
+    """
+    text = str(text)
+    # patterns like "15N 60E" or "15N,60E" or "lat 15 lon 60" or "15 60"
+    # First try explicit lat/long keywords
+    lat_pat = re.search(r'(?:lat(?:itude)?\s*[:=]?\s*)(-?\d+\.?\d*)', text, flags=re.IGNORECASE)
+    lon_pat = re.search(r'(?:lon(?:gitude)?\s*[:=]?\s*)(-?\d+\.?\d*)', text, flags=re.IGNORECASE)
+    if lat_pat and lon_pat:
+        try:
+            lat = float(lat_pat.group(1))
+            lon = float(lon_pat.group(1))
+            return lat - 5.0, lat + 5.0, lon - 5.0, lon + 5.0
+        except:
+            pass
+    # fallback: two numbers that look like lat lon (heuristic)
+    nums = re.findall(r'(-?\d{1,3}(?:\.\d+)?)', text)
+    if len(nums) >= 2:
+        try:
+            lat = float(nums[0])
+            lon = float(nums[1])
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                return lat - 5.0, lat + 5.0, lon - 5.0, lon + 5.0
+        except:
+            pass
+    return None, None, None, None
 
 
 def rewrite_query_with_history(user_query, session_messages, model=None, qwen_model_name=model, max_history_turns=5):
@@ -797,22 +1047,23 @@ def get_data_stream(
         generator, 
         media_type="application/vnd.apache.arrow.stream" 
     )    
-
 @app.get("/map_data")
 def map_data(min_long: float = -180,
-             max_long: float = 180,
-             min_lat: float = -90,
-             max_lat: float = 90,
-             date: datetime = get_local_today()):
-    results = []
-    today = get_local_today()
-    start_date = today - timedelta(days=7)
-    start = month_index_for_date(date)
-    conn = None
-    cur = None
-
-    try:
-        conn = psycopg2.connect(
+    max_long: float = 180,
+    min_lat: float = -90,
+    max_lat: float = 90,
+    date: datetime = get_local_today()):
+    results=[]
+    today=get_local_today()
+    start_date=today-timedelta(days=7)
+    start=month_index_for_date(date)
+    '''end=month_index_for_date(today,REF_DATE)
+                print(start,end)
+                #if start!=end:
+                dt=datetime.strptime(date_str, "%Y-%m-%d")
+                day_dif=dt.days-monthrange(2025,start)
+                for i in range(start,end):'''
+    conn = psycopg2.connect(
             dbname=f"floatdata{start}",
             user="postgres",
             password="password",
@@ -820,49 +1071,51 @@ def map_data(min_long: float = -180,
             port="5432",
             connect_timeout=5
         )
-        cur = conn.cursor()
+    cur=conn.cursor()
+    
 
-        for j in range(len(cords_lat) - 1):
-            for k in range(len(cords_long) - 1):
-                sql = f"""
-                    SELECT DISTINCT ON (platform_number)
-                        platform_number,
-                        temp,
-                        psal,
-                        pres,
-                        latitude,
-                        longitude,
-                        time
-                    FROM float_data_lat{j+1}_long{k+1}
-                    WHERE time::timestamp >= %s::timestamp
-                      AND latitude BETWEEN %s AND %s
-                      AND longitude BETWEEN %s AND %s
-                    ORDER BY platform_number, time DESC
-                """
-                cur.execute(sql, (start_date, min_lat, max_lat, min_long, max_long))
-                rows = cur.fetchall()
+    for j in range(len(cords_lat) - 1):
+        for k in range(len(cords_long) - 1):
+            sql = f"""
+                SELECT DISTINCT ON (platform_number)
+                    platform_number,
+                    temp,
+                    psal,
+                    pres,
+                    latitude,
+                    longitude,
+                    time
+                FROM float_data_lat{j+1}_long{k+1}
+                WHERE time::timestamp >= %s::timestamp
+                  AND latitude BETWEEN %s AND %s
+                  AND longitude BETWEEN %s AND %s
+                ORDER BY platform_number, time DESC
+            """
+            cur.execute(
+                sql,
+                (
+                    start_date,
+                    min_lat,          # min_lat
+                    max_lat,      # max_lat
+                    min_long,         # min_long
+                    max_long      # max_long
+                )
+            )
+            rows = cur.fetchall()
 
-                for row in rows:
-                    results.append({
-                        "platform_number": row[0],
-                        "temp": row[1],
-                        "psal": row[2],
-                        "pres": row[3],
-                        "latitude": row[4],
-                        "longitude": row[5],
-                        "time": row[6].isoformat() if isinstance(row[6], datetime) else row[6]
-                    })
-    except Exception as e:
-        print(f"Database error: {e}")
-        return JSONResponse(content=[], status_code=500)
-    finally:
-        if cur:
-            cur.close()
-        if conn:
-            conn.close()
-
+            # convert each row → dictionary → append to results
+            for row in rows:
+                results.append({
+                    "platform_number": row[0],
+                    "temp": row[1],
+                    "psal": row[2],
+                    "pres": row[3],
+                    "latitude": row[4],
+                    "longitude": row[5],
+                    "time": row[6].isoformat() if isinstance(row[6], datetime) else row[6]
+                })
+    print(len(results))
     return JSONResponse(content=results)
-
 @app.get("/chatbot")
 def chatbot(query: str = Query(..., description="Your question about Argo data"),session_id=None):
     sid = session_id
@@ -896,22 +1149,309 @@ def chatbot(query: str = Query(..., description="Your question about Argo data")
     mode = (classify_res.get("mode") or "general").lower()
     # ROUTING
     if mode == "raw":
-        generator = arrow_streamer(
-        min_long, max_long, min_lat, max_lat, min_depth, max_depth, start_date, end_date
-        )
-        print(generator)
-        # Important: Change media_type to stream
-        return StreamingResponse(
-            generator, 
-            media_type="application/vnd.apache.arrow.stream" 
-        )
+        params = classify_res.get("params") or {}
+        # Try to read any provided params first (robust keys)
+        raw_start = params.get("start_date") or params.get("start")
+        raw_end = params.get("end_date") or params.get("end")
+        start_date = _parse_date_value(raw_start)
+        end_date = _parse_date_value(raw_end)
+        print(start_date,end_date)
+        # lat/lon numbers from params (if present)
+        min_lat = params.get("min_latitude") or params.get("min_lat") or params.get("minLatitude")
+        max_lat = params.get("max_latitude") or params.get("max_lat") or params.get("maxLatitude")
+        min_lon = params.get("min_longitude") or params.get("min_lon") or params.get("minLongitude")
+        max_lon = params.get("max_longitude") or params.get("max_lon") or params.get("maxLongitude")
+
+        # coerce numeric if possible
+        def _to_float_or_none(x):
+            try:
+                return float(x) if x is not None else None
+            except:
+                return None
+
+        min_lat = _to_float_or_none(min_lat)
+        max_lat = _to_float_or_none(max_lat)
+        min_lon = _to_float_or_none(min_lon)
+        max_lon = _to_float_or_none(max_lon)
+        print(min_lat,max_lat,min_lon,max_lon)
+        # if any lat/lon missing, try to extract explicit numeric lat/lon from text
+        if any(v is None for v in (min_lat, max_lat, min_lon, max_lon)):
+            m_min_lat, m_max_lat, m_min_lon, m_max_lon = _extract_numeric_latlon(query)
+            if m_min_lat is not None:
+                min_lat, max_lat, min_lon, max_lon = m_min_lat, m_max_lat, m_min_lon, m_max_lon
+
+        # if still missing, call the structured extractor tool
+        structured = None
+        if any(v is None for v in (min_lat, max_lat, min_lon, max_lon)):
+            try:
+                structured = agents._extract_location_filter_structured(query)
+                print(structured)
+                if structured:
+                    lat_block = structured.get("latitude", {})
+                    lon_block = structured.get("longitude", {})
+                    if min_lat is None:
+                        min_lat = _to_float_or_none(lat_block.get("min") or lat_block.get("min"))
+                    if max_lat is None:
+                        max_lat = _to_float_or_none(lat_block.get("max") or lat_block.get("max"))
+                    if min_lon is None:
+                        min_lon = _to_float_or_none(lon_block.get("min") or lon_block.get("min"))
+                    if max_lon is None:
+                        max_lon = _to_float_or_none(lon_block.get("max") or lon_block.get("max"))
+            except Exception:
+                structured = None
+
+        # if dates still missing, try to extract from text
+        if start_date is None or end_date is None:
+            s, e = _extract_dates_from_text(query)
+            if s:
+                start_date = s
+            if e:
+                end_date = e
+
+        # final defaults if anything still missing
+        if min_lat is None or max_lat is None:
+            min_lat, max_lat = -90, 90
+        if min_lon is None or max_lon is None:
+            min_lon, max_lon = -180, 180
+        if start_date is None:
+            start_date = REF_DATE
+        if end_date is None:
+            end_date = get_local_today()
+
+        # normalize / iso
+        start_date_iso = start_date.isoformat()
+        end_date_iso = end_date.isoformat()
+
+        computed_payload = {
+            "start_date": start_date_iso,
+            "end_date": end_date_iso,
+            "min_latitude": float(min_lat),
+            "max_latitude": float(max_lat),
+            "min_longitude": float(min_lon),
+            "max_longitude": float(max_lon),
+            "structured_filters": structured
+        }
+        print(computed_payload)
+        # now ask Qwen to generate a Postgres query using computed_payload
+        system_msg = {
+            "role": "system",
+            "content": (
+                "You are an assistant that outputs ONLY valid PostgreSQL SQL.\n"
+                "Never explain. Never add markdown. Never add comments.\n"
+                "\n"
+                "You MUST use the placeholder {table} exactly where the table name should appear.\n"
+                "NEVER write an actual table name.\n"
+                "\n"
+                "IMPORTANT — The 'time' column in all tables is stored as TEXT.\n"
+                "Convert it safely into a timestamp using the following expression:\n"
+                "  CASE\n"
+                "    WHEN time ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN time::timestamp\n"
+                "    WHEN time ~ '^[0-9]{4}/[0-9]{2}/[0-9]{2}' THEN to_timestamp(time, 'YYYY/MM/DD HH24:MI:SS')\n"
+                "    WHEN time ~ '^[0-9]{2}-[0-9]{2}-[0-9]{4}' THEN to_timestamp(time, 'DD-MM-YYYY HH24:MI:SS')\n"
+                "    ELSE NULL\n"
+                "  END\n"
+                "\n"
+                "ALWAYS use the above expression instead of time::timestamp.\n"
+                "\n"
+                "All filtering MUST use the following exact placeholders:\n"
+                "   CASE...END BETWEEN %(start_date)s AND %(end_date)s\n"
+                "   latitude BETWEEN %(min_latitude)s AND %(max_latitude)s\n"
+                "   longitude BETWEEN %(min_longitude)s AND %(max_longitude)s\n"
+                "\n"
+                "You may generate:\n"
+                " - SELECT *\n"
+                " - SELECT count(*)\n"
+                " - JOIN queries\n"
+                " - Subqueries\n"
+                " - Aggregations\n"
+                "\n"
+                "But ALWAYS ensure:\n"
+                "  • {table} stays exactly as {table}\n"
+                "  • Column names: time, latitude, longitude\n"
+                "  • No markdown, no comments, only pure SQL\n"
+            )
+        }
+
+                
+
+        user_msg = {"role": "user", "content": f"User original: {query}"}
+        tool_msg = {
+            "role": "tool",
+            "name": "computed_params",
+            "content": json.dumps(computed_payload)
+        }
+
+        sql_prompt = {
+            "role": "user",
+            "content": (
+                "Generate ONE valid PostgreSQL SQL query.\n"
+                "1. Table name must be {table}.\n"
+                "2. Do NOT use `time::timestamp` directly.\n"
+                "3. You MUST use this EXACT code for the time filter:\n"
+                "\n"
+                "   AND (\n"
+                "     CASE\n"
+                "       WHEN time ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN time::timestamp\n"
+                "       WHEN time ~ '^[0-9]{4}/[0-9]{2}/[0-9]{2}' THEN to_timestamp(time, 'YYYY/MM/DD HH24:MI:SS')\n"
+                "       ELSE NULL\n"
+                "     END\n"
+                "   ) BETWEEN %(start_date)s AND %(end_date)s\n"
+                "\n"
+                "4. Filter latitude and longitude using standard BETWEEN clauses.\n"
+                "5. Output ONLY the SQL string."
+            )
+        }
+
+
+        messages = [system_msg, user_msg, tool_msg, sql_prompt]
+        if model is not None and hasattr(model, "chat"):
+            llm_resp = model.chat(model=qwen_model_name, messages=messages, stream=False)
+        else:
+            llm_resp = ollama.chat(model=qwen_model_name, messages=messages, stream=False)
+        sql_text = ""
+        sql_text = extract_sql_from_response(llm_resp)
+        sql_text = sql_text.encode('utf-8').decode('unicode_escape')  # converts \n → real newline
+        sql_text = sql_text.lstrip()  # remove leading whitespace or stray characters
+        raw_sql = sql_text.strip()  # sql_text from your LLM extraction
+        print(raw_sql)
+        if "{table}" not in raw_sql:
+            # fallback: try to replace the specific table name if LLM used one literal:
+            # (optional) or raise/log an error
+            raise ValueError("LLM SQL must include the placeholder {table} where the table name goes.")
+
+        # Normalize common short column names the LLM might have used
+        raw_sql = normalize_column_names(raw_sql)
+
+        p_min_lat, p_max_lat = sorted([float(min_lat), float(max_lat)])
+        p_min_lon, p_max_lon = sorted([float(min_lon), float(max_lon)])
+
+        params = {
+            # Force conversion to datetime.datetime
+            "start_date": datetime(start_date.year, start_date.month, start_date.day) if start_date else None,
+            "end_date": datetime(end_date.year, end_date.month, end_date.day) if end_date else None,
+            
+            # Coordinates
+            "min_latitude": float(p_min_lat),
+            "max_latitude": float(p_max_lat),
+            "min_longitude": float(p_min_lon),
+            "max_longitude": float(p_max_lon)
+        }
+        print(params)
+        results = []  # collect non-empty results
+
+        # derive months (year-aware) between start_date and end_date inclusive
+        months = month_list_between(start_date, end_date)
+
+        # connection cache per (year,month) or just per month (adjust to your DB naming)
+        conn_cache = {}
+
+        import time
+        start_time=time.time()
+        print(months)
+        for i in range(1,2):#for (yr, mon) in months:
+            # If your DB naming is floatdata{month} only (no year), use mon.
+            # Otherwise adapt to f"floatdata{yr}_{mon:02d}" etc.
+            dbname = f"floatdata{i}"  # adjust if your naming includes year
+
+            # reuse connection per dbname
+            if dbname not in conn_cache:
+                conn = connect(dbname=dbname, user="postgres", password="password", host="localhost", port=5432)
+                cur = conn.cursor()
+                conn_cache[dbname] = (conn, cur)
+            else:
+                conn, cur = conn_cache[dbname]
+            # iterate shards — use 1-based indices to match your table names
+            for k in range(len(cords_lat) - 1):
+                for j in range(len(cords_long) -1):
+
+                    table_name = f"float_data_lat{k+1}_long{j+1}"
+                    try:
+                        safe_sql = re.sub(r'\{(\d+(?:,\d*)?)\}', r'{{\1}}', raw_sql)
+
+                        # Now it is safe to format
+                        composed = sql.SQL(safe_sql).format(table=sql.Identifier(table_name))
+                        print(composed)
+                        # Optional: debug print the actual final SQL (mogrify)
+                        # print(cur.mogrify(composed.as_string(conn), params).decode())
+
+                        # Execute the composed SQL (psycopg2 accepts Composed objects)
+                        cur.execute(composed, params)
+                        rows = cur.fetchall()
+                        if rows:
+                            results.append({"dbname": dbname, "table": table_name, "rows": rows})
+                    except Exception as e:
+                        print(f"Skipping {dbname}.{table_name}: {e}")
+                        continue
+            end_time=time.time()
+            print(end_time-start_time)
+        for conn, cur in conn_cache.values():
+            try:
+                cur.close()
+            except:
+                pass
+            try:
+                conn.close()
+            except:
+                pass
+
+        # results now contains all non-empty rows grouped by db/table
+        final_result = {
+            "computed_params": computed_payload,
+            "sql_template": raw_sql,
+            "results": results
+        }
+        first_10 = rows[:10] if rows else []
+        system_summary = f"""
+        Database: {dbname}
+        Table: {table_name}
+        Total rows fetched: {len(rows) if rows else 0}
+        Showing first 10 rows:
+        {first_10}
+        """
+
+        system_msg = {
+            "role": "system",
+            "content": system_summary.strip()
+        }
+
+        # 2) USER MESSAGE (as required)
+        user_msg = {
+            "role": "user",
+            "content": f"User original: {query}"
+        }
+
+        # 3) TOOL MESSAGE (include first 10 rows)
+        tool_msg = {
+            "role": "tool",
+            "content": json.dumps({
+                "dbname": dbname,
+                "table": table_name,
+                "first_10_rows": first_10
+            }, default=str)  # default=str prevents errors with datetime objects
+        }
+
+        # Final list
+        messages = [system_msg, user_msg, tool_msg]
+        llm_resp = ollama.chat(model=qwen_model_name, messages=messages, stream=False)
+        text = llm_resp["message"]["content"].strip()
+        return {"answer":text,"results":results}
+
+
+    # usage: send final_result back to caller, or execute the SQL with a DB cursor using parameter binding
+    # e.g. cur.execute(sql_text, {
+    #    "start_date": start_date_iso, "end_date": end_date_iso,
+    #    "min_lat": min_lat, "max_lat": max_lat, "min_lon": min_lon, "max_lon": max_lon
+    # })
     elif mode == "closest":
-        TOOLS=[
+        TOOLS = [
             {
                 "type": "function",
                 "function": {
                     "name": "nearest_point",
-                    "description": "Find the nearest float measurement based on latitude and longitude using Haversine distance. Searches across dynamic monthly databases.",
+                    "description": (
+                        "Find the nearest float measurement based on latitude and longitude "
+                        "using Haversine distance. Searches across dynamic monthly databases."
+                    ),
                     "parameters": {
                         "type": "object",
                         "properties": {
@@ -929,24 +1469,39 @@ def chatbot(query: str = Query(..., description="Your question about Argo data")
                 }
             }
         ]
-        messages=[
-        {"role":"system","content":"you are an agent expert in extracting data from query. your job is to extract latitude and longitude from the query and give out only the latitutde and longitude in json format"},
-        {"role":"system","content":query}
-        ] 
-        resp=ollama.chat(
+
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "you are an agent expert in extracting data from query. "
+                    "your job is to extract latitude and longitude from the query "
+                    "and give out only the latitude and longitude in json format"
+                )
+            },
+            {
+                "role": "system",
+                "content": query
+            }
+        ]
+
+        resp = ollama.chat(
             model=qwen_model_name,
             messages=messages,
             tools=TOOLS
         )
-
+        print(resp)
+        #sessions.add_message(sid,"assistant",resp)
         if "tool_calls" in resp["message"]:
             for call in resp["message"]["tool_calls"]:
                 tool_name = call["function"]["name"]
                 args = call["function"]["arguments"]
-                
+
                 if tool_name == "nearest_point":
                     result = agents.nearest(**args)
-        return {"result":result}
+                print(result)
+                return {"result": result}
+
     elif mode == "summary":
         if db_collection is None:
             raise HTTPException(status_code=500, detail="Chroma db_collection is not configured.")
@@ -976,7 +1531,9 @@ def chatbot(query: str = Query(..., description="Your question about Argo data")
             if isinstance(resp, dict):
                 resp = dict(resp)
                 resp["session_id"] = sid
-            return JSONResponse(content=resp)
+                return JSONResponse(content=resp)
+            # Wrap string answer in a dict
+            return JSONResponse(content={"answer": resp, "session_id": sid})
         return JSONResponse(content={"session_id": sid, "result": result})
 
 

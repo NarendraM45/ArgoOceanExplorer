@@ -27,6 +27,7 @@ import com.example.argooceanexplorer.data.repo.ChatRepository
 import com.example.argooceanexplorer.ui.chat.ChatViewModel
 import com.example.argooceanexplorer.ui.chat.ChatViewModelFactory
 import com.example.argooceanexplorer.ui.components.GlassCard
+import com.example.argooceanexplorer.ui.components.GradientBackground
 import com.example.argooceanexplorer.ui.theme.GlassSurface
 import com.example.argooceanexplorer.ui.theme.NeonCyan
 import com.example.argooceanexplorer.ui.theme.OceanBlack
@@ -50,11 +51,7 @@ fun ChatScreen(navController: NavController, repository: ChatRepository) {
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(OceanBlack)
-    ) {
+    GradientBackground {
         Column(modifier = Modifier.fillMaxSize().padding(top = 100.dp)) {
             // Header
             Column(modifier = Modifier.padding(16.dp)) {
