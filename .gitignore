@@ -13,3 +13,24 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Android / Gradle
+.idea/
+.kotlin/
+*.apk
+*.aab
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+chroma_db/
+last_fetch.txt
+
+# Runtime logs and local exports
+*.log
+serverlog.txt
+*_Code_Export.docx
